@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="noite-laranja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mestre da Digitação</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="font-medio">
+<header>
+  <div class="logo">⌨️ Mestre <span>da Digitação</span></div>
+  <nav id="main-nav">
+    <button data-view="home" class="active">Início</button>
+    <button data-view="progress">Progresso</button>
+    <button data-view="ranking">Ranking</button>
+    <button data-view="settings">Configurações</button>
+  </nav>
+  <div class="userbox" id="userbox"></div>
+</header>
+
+<main>
+  <!-- INÍCIO -->
+  <section class="view active" id="view-home">
+    <h1>Treine sua digitação, um texto por vez</h1>
+    <p class="lead">Digite com velocidade e precisão, ganhe XP, suba de nível e derrote monstros na Aventura RPG. Seu progresso fica salvo na sua conta e acompanha você em qualquer aparelho.</p>
+    <div class="card">
+      <button class="btn" id="btn-start-now">▶ Começar agora — Partida Rápida (30s)</button>
+      <p class="small muted" style="margin-top:10px">Uma partida curta de 30 segundos para aquecer os dedos. Sem conta, seu progresso fica salvo neste aparelho até você criar uma.</p>
+    </div>
+
+    <div class="card highlight" id="daily-card">
+      <span class="badge">⭐ DESAFIO DIÁRIO</span>
+      <h2 id="daily-title" style="margin-top:0">Desafio de hoje</h2>
+      <p class="muted" id="daily-preview"></p>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" id="btn-daily">Jogar o Desafio Diário</button>
+        <span class="small muted" id="daily-status"></span>
+      </div>
+    </div>
+
+    <h2>Escolha um modo</h2>
+    <div class="grid" id="mode-grid"></div>
+  </section>
+
+  <!-- JOGO -->
+  <section class="view" id="view-play">
+    <div class="row" style="justify-content:space-between">
+      <h1 id="play-title">Clássico</h1>
+      <div class="row">
+        <button class="btn ghost small" id="btn-pause">⏸ Pausar</button>
+        <button class="btn ghost small" id="btn-quit">Sair</button>
+      </div>
+    </div>
+    <div class="hud" id="hud"></div>
+    <div id="rpg-panel"></div>
+    <div class="fall-area" id="fall-area" style="display:none"></div>
+    <div class="phrase" id="phrase" aria-label="Texto para digitar"></div>
+    <input id="type-input" class="type-input" type="text" placeholder="Toque aqui e digite…"
+      autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+      aria-label="Campo de digitação">
+    <div class="warn" id="warn">⚠️ Entrada recusada: digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado não contam.</div>
+    <p class="small muted" id="play-hint"></p>
+    <div id="hardcore-seal" style="margin-top:10px"></div>
+  </section>
+
+  <!-- RESULTADO -->
+  <section class="view" id="view-result">
+    <div class="card" style="text-align:center">
+      <h1>Resultado</h1>
+      <div class="stars" id="res-stars">★★★</div>
+      <div class="stats">
+        <div class="stat"><b id="res-ppm">0</b><span>PPM</span></div>
+        <div class="stat"><b id="res-acc">0%</b><span>Precisão</span></div>
+        <div class="stat"><b id="res-time">0s</b><span>Tempo</span></div>
+        <div class="stat"><b id="res-xp">0</b><span>XP ganho</span></div>
+      </div>
+      <p class="muted" id="res-ppm-explain"></p>
+      <p id="res-achievements"></p>
+      <div class="row" style="justify-content:center; margin-top:14px">
+        <button class="btn" id="btn-again">Jogar novamente</button>
+        <button class="btn ghost" id="btn-share">📤 Compartilhar resultado</button>
+        <button class="btn ghost" id="btn-home">Início</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROGRESSO -->
+  <section class="view" id="view-progress">
+    <h1>Seu progresso</h1>
+    <p class="lead" id="progress-lead">Faça login para ver seu progresso salvo — ou jogue como convidado e crie uma conta depois.</p>
+    <div class="stats" id="progress-stats"></div>
+    <div class="card">
+      <h2 style="margin-top:0">Evolução (PPM por partida)</h2>
+      <canvas id="chart" width="780" height="220" style="width:100%; height:220px"></canvas>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Recordes por modo</h2>
+      <div id="records"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Teclas que você mais erra</h2>
+      <div id="error-keys"></div>
+      <p class="small muted">O modo Treino de Teclas já deixa essas letras pré-selecionadas para você praticar.</p>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Conquistas</h2>
+      <div id="achievements"></div>
+    </div>
+  </section>
+
+  <!-- RANKING -->
+  <section class="view" id="view-ranking">
+    <h1>Ranking</h1>
+    <p class="lead">Somente jogadores reais, ordenados pelo melhor PPM e depois pelo XP total. O ponto verde indica quem está on-line agora (atividade nos últimos 3 minutos).</p>
+    <div class="card"><div id="ranking-body">Carregando…</div></div>
+  </section>
+
+  <!-- CONFIGURAÇÕES -->
+  <section class="view" id="view-settings">
+    <h1>Configurações</h1>
+    <div class="card">
+      <h2 style="margin-top:0">Tema</h2>
+      <div class="row" id="theme-picker"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Som e vibração</h2>
+      <label class="field">Som das teclas</label>
+      <select class="text" id="set-sound"></select>
+      <div class="row" style="margin-top:8px" id="sound-previews"></div>
+      <label class="field">Volume</label>
+      <select class="text" id="set-volume">
+        <option value="baixo">Baixo</option>
+        <option value="normal">Normal</option>
+        <option value="alto">Alto</option>
+      </select>
+      <label class="field">Tamanho da fonte</label>
+      <select class="text" id="set-font">
+        <option value="pequeno">Pequeno</option>
+        <option value="medio">Médio</option>
+        <option value="grande">Grande</option>
+      </select>
+      <div class="row" style="margin-top:12px">
+        <button class="btn ghost small" id="btn-toggle-sound">🔊 Som: ligado</button>
+        <button class="btn ghost small" id="btn-toggle-vib">📳 Vibração: ligada</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Modo Hardcore</h2>
+      <p class="muted">No modo Hardcore você <b>não pode apagar</b> nada do que digitou, a tela balança o tempo todo durante a partida (e mais forte a cada erro) e um selo mostra sua sequência de frases perfeitas. Para desativar, é preciso completar <b>3 frases seguidas sem nenhum erro</b> — qualquer erro zera a contagem.</p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost" id="btn-hardcore">Ativar modo Hardcore</button>
+        <span class="small muted" id="hardcore-status"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Conta</h2>
+      <div id="account-area"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Herói — Loja</h2>
+      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida entre as lutas.</p>
+      <div id="shop"></div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL DE CONTA -->
+<div class="modal-bg" id="auth-modal">
+  <div class="modal">
+    <h2 id="auth-title">Entrar</h2>
+    <label class="field">Nome de usuário</label>
+    <input class="text" id="auth-user" autocomplete="username">
+    <label class="field">Senha</label>
+    <input class="text" id="auth-pass" type="password" autocomplete="current-password">
+    <div class="error" id="auth-error"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn" id="auth-submit">Entrar</button>
+      <button class="btn ghost" id="auth-switch">Criar conta</button>
+      <button class="btn ghost" id="auth-close">Fechar</button>
+    </div>
+    <p class="small muted" style="margin-top:12px">Ao criar uma conta, seu progresso de convidado neste aparelho é transferido para ela.</p>
+  </div>
+</div>
+
+<script src="/phrases.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

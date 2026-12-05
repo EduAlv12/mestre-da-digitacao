@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: mestre-da-digitacao
+    runtime: node
+    region: virginia
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # Colar a connection string do Neon no painel do Render
+      - key: SESSION_SECRET
+        generateValue: true
