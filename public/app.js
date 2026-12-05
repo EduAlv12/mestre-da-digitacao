@@ -8,14 +8,14 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const MOBILE_AVG_PPM = 38;
 
 const MODES = [
-  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
-  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
-  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
-  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
-  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
-  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 monstros", desc: "Batalhe 3 monstros em sequência: cada letra certa ataca, cada erro sofre contra-ataque." },
-  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
-  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
+  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", icon: "⌨️", stars: 1, desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
+  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", icon: "⏱️", stars: 2, desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
+  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
+  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
+  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
+  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 monstros", icon: "⚔️", stars: 3, desc: "Batalhe 3 monstros em sequência: cada letra certa ataca, cada erro sofre contra-ataque." },
+  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
+  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
 ];
 
 const THEMES = [
@@ -206,13 +206,14 @@ $("#more-sheet").addEventListener("click", (e) => { if (e.target === $("#more-sh
 function renderModeGrid() {
   const grid = $("#mode-grid");
   grid.innerHTML = "";
-  for (const m of MODES) {
+  for (let i = 0; i < MODES.length; i++) {
+    const m = MODES[i];
     const div = document.createElement("div");
     div.className = "card mode-card";
-    div.innerHTML = `<span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span><h3>${m.name}</h3><p class="mode-meta">${m.info}</p><p>${m.desc}</p>`;
+    div.innerHTML = `<div class="mode-top"><span class="mode-icon" aria-hidden="true">${m.icon}</span><span class="mode-level">Fase ${i + 1}</span><span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span></div><h3>${m.name}</h3><p class="mode-meta">${m.info}</p><p class="mode-stars" aria-label="Dificuldade ${m.stars} de 3">${"★".repeat(m.stars)}${"☆".repeat(3 - m.stars)}</p><p>${m.desc}</p>`;
     const btn = document.createElement("button");
     btn.className = "btn small";
-    btn.textContent = "Jogar";
+    btn.textContent = "▶ Jogar";
     if (m.id === "diario" && isDailyDone()) { btn.disabled = true; btn.textContent = "Concluído hoje"; }
     btn.addEventListener("click", () => { if (m.id === "rpg") openRpgIntro(); else startGame(m.id); });
     div.appendChild(btn);
@@ -1139,7 +1140,7 @@ async function renderProgress() {
   $("#records").innerHTML = recordRowsHtml(p.records || {});
   $("#error-keys").innerHTML = renderErrorBars(p.errorKeys);
   $("#achievements").innerHTML = p.allAchievements.map((a) =>
-    `<div class="ach ${a.unlocked ? "" : "locked"}"><span class="ico">${ACH_ICONS[a.id] || "🏆"}</span><div><b>${a.name}</b><div class="small muted">${a.unlocked ? "Desbloqueada" : "Bloqueada"}</div></div></div>`).join("");
+    `<div class="ach ${a.unlocked ? "unlocked" : "locked"}"><span class="ico">${ACH_ICONS[a.id] || "🏆"}</span><div><b>${a.name}</b><div class="small muted">${a.unlocked ? "Desbloqueada" : "Bloqueada"}</div></div></div>`).join("");
   drawChart(p.history || []);
   renderHeroSummary(p);
 }

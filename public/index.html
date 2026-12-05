@@ -4,11 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Mestre da Digitação</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="font-medio">
 <header>
-  <div class="logo">⌨️ Mestre <span>da Digitação</span></div>
+  <div class="logo"><span class="logo-key" aria-hidden="true">⌨️</span> Mestre <span>da Digitação</span></div>
   <nav id="main-nav">
     <button data-view="home" class="active">Início</button>
     <button data-view="progress">Progresso</button>
@@ -23,11 +26,21 @@
 <main>
   <!-- INÍCIO -->
   <section class="view active" id="view-home">
-    <h1>Treine sua digitação, um texto por vez</h1>
-    <p class="lead">Digite com velocidade e precisão, ganhe XP, suba de nível e derrote monstros na Aventura RPG. Crie uma conta e seu progresso acompanha você em qualquer aparelho.</p>
-    <div class="card">
-      <button class="btn" id="btn-start-now">▶ Partida Rápida (30s)</button>
-      <p class="small muted" style="margin-top:10px" id="home-guest-note">Uma partida curta de 30 segundos para aquecer os dedos. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.</p>
+    <div class="hero">
+      <span class="hero-eyebrow">⌨️ Jogo de digitação</span>
+      <h1>Treine sua digitação, um texto por vez</h1>
+      <p class="lead">Digite com velocidade e precisão, ganhe XP, suba de nível e derrote monstros na Aventura RPG. Crie uma conta e seu progresso acompanha você em qualquer aparelho.</p>
+      <div class="keycaps" aria-hidden="true">
+        <span class="keycap">D</span><span class="keycap">I</span><span class="keycap">G</span><span class="keycap">I</span><span class="keycap">T</span><span class="keycap">E</span><span class="keycap keycap-wide">espaço</span>
+      </div>
+      <div class="hero-demo" aria-hidden="true">
+        <span class="demo-text"><span class="demo-ok">o rato roeu a roupa</span><span class="demo-caret"></span><span class="demo-rest"> do rei de Roma</span></span>
+        <span class="demo-xp">+25 XP</span>
+      </div>
+      <div class="card hero-play">
+        <button class="btn" id="btn-start-now">▶ Partida Rápida (30s)</button>
+        <p class="small muted" style="margin-top:10px" id="home-guest-note">Uma partida curta de 30 segundos para aquecer os dedos. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.</p>
+      </div>
     </div>
 
     <div class="card highlight" id="daily-card">
