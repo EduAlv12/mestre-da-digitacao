@@ -13,7 +13,8 @@ const MODES = [
   { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
   { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
   { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
-  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 monstros", icon: "⚔️", stars: 3, desc: "Batalhe 3 monstros em sequência: cada letra certa ataca, cada erro sofre contra-ataque." },
+  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 mundos · 12 monstros", icon: "⚔️", stars: 3, desc: "Três mundos no mapa da aventura: cada letra certa ataca, cada erro sofre contra-ataque. O final depende de como você joga." },
+  { id: "ondas", name: "Ondas Infinitas", diff: "Difícil", info: "Sem fim · cada onda mais forte", icon: "🌊", stars: 3, desc: "Monstros sem fim, um atrás do outro, cada onda mais forte. Quanto tempo você aguenta?" },
   { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
   { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
 ];
@@ -41,15 +42,18 @@ const ACH_ICONS = {
   "primeira-partida": "🎮", "ppm-30": "⚡", "ppm-50": "🚀", "sem-erro": "🎯",
   "semana-completa": "📅", madrugador: "🌅", aquecendo: "🔥", veterano: "🏅",
   "desafio-cumprido": "⭐", "heroi-aventura": "⚔️", "cacador-monstros": "👑",
+  boss_slayer: "👑", flawless_world: "💎", wave_10: "🌊", epic_loot: "✨",
 };
 
 // ---------- fórmulas compartilhadas da Aventura RPG (iguais às do servidor) ----------
-const SHOP_COSTS = { weapon: [50, 120, 250, 500], armor: [50, 120, 250, 500], potion: 30 };
-const RPG_KILL_GOLD = 40;   // ouro por monstro derrotado
+const SHOP_COSTS = { weapon: [50, 120, 250, 500], armor: [50, 120, 250, 500], potion: 30, bigPotion: 55 };
 const RPG_KILL_HEAL = 10;   // vida recuperada ao derrotar um monstro
 const POTION_HEAL = 30;     // vida recuperada por poção
-const RPG_KILL_XP = (killIndex) => 30 + killIndex * 15; // 45 / 60 / 75
+const POTION_BIG_HEAL = 60; // vida recuperada por poção grande
+const RPG_DAILY_GOLD_CAP = 720;
 function heroLevelNeed(level) { return level * 100; }
+// Nível da conta a partir do XP total (mesma fórmula do servidor).
+function accountLevelForXp(xp) { return Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1; }
 function addHeroXp(hero, xp) {
   hero.heroXp = (hero.heroXp || 0) + xp;
   hero.heroLevel = Math.max(1, hero.heroLevel || 1);
@@ -60,6 +64,205 @@ function addHeroXp(hero, xp) {
   return hero;
 }
 
+// ---------- RPG 2.0: mundos, destino, conduta, loot (espelho do servidor) ----------
+// Regra do destino (idêntica à do servidor): caminho 'heroi' quando ao
+// menos 70% das batalhas vencidas foram heroicas (vida nunca abaixo da
+// metade) E a precisão média por batalha é >= 90%. Sem batalhas, o caminho
+// começa 'sobrevivente'. O destino ANTES da luta contra o chefe final é o
+// que define qual dragão aparece — por isso o chefe é resolvido quando a
+// batalha do chefe começa, nunca depois dela.
+const WORLD_ORDER = ["caverna", "floresta", "castelo"];
+function worldById(id) { return (window.RPG_WORLDS || []).find((w) => w.id === id); }
+function getDestiny() {
+  if (state.user && state.rpgDestiny) return state.rpgDestiny;
+  const c = loadConduct();
+  const acc = c.accCount > 0 ? c.accSum / c.accCount : 0;
+  const path = c.totalBattles > 0 && c.heroicBattles / c.totalBattles >= 0.7 && acc >= 90 ? "heroi" : "sobrevivente";
+  return { path, heroicBattles: c.heroicBattles, totalBattles: c.totalBattles, potionsUsed: c.potionsUsed, accuracy: acc };
+}
+// Chefe final do mundo 3 conforme o destino atual (antes da batalha).
+// O destino é atualizado a cada abate (resposta de /api/rpg/reward ou
+// conduta local), então o chefe mostrado aqui é sempre o que o servidor
+// vai validar na hora da recompensa — nunca um retrato antigo do progresso.
+function finalBossEnemy() {
+  const d = getDestiny();
+  const b = (window.RPG_FINAL_BOSSES || {})[d.path] || (window.RPG_FINAL_BOSSES || {}).sobrevivente;
+  return Object.assign({}, b);
+}
+// Inimigos de um mundo; no castelo, o 4º é o chefe final do destino atual.
+function worldEnemies(worldId) {
+  const w = worldById(worldId);
+  if (!w) return [];
+  const list = w.enemies.slice();
+  if (worldId === "castelo") list[3] = finalBossEnemy();
+  return list;
+}
+// Recompensa fixa por abate (mesma tabela do servidor): ouro e XP do herói.
+function worldKillReward(worldId, killIndex) {
+  const w = worldById(worldId);
+  if (!w) return { gold: 40, xp: 45 };
+  if (worldId === "castelo" && killIndex === 4) {
+    const b = finalBossEnemy();
+    return { gold: b.rewardGold, xp: b.rewardXp };
+  }
+  return { gold: w.rewardGold[killIndex - 1], xp: w.rewardXp[killIndex - 1] };
+}
+
+// ---------- conduta do jogador (local; o servidor é a fonte da verdade) ----------
+// Atualizada SÓ em abates (o servidor também só conta abates): cada abate
+// soma 1 batalha vencida, conta como heroica se a vida nunca caiu abaixo da
+// metade nessa batalha, e soma a precisão DESTA batalha à média. Poções
+// contam a cada uso. Convidado: tudo fica no localStorage e é transferido
+// na criação da conta (claim: conduct, worlds, items, bestWave).
+function loadConduct() {
+  const base = { heroicBattles: 0, totalBattles: 0, potionsUsed: 0, accSum: 0, accCount: 0 };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem("md_rpg_conduct") || "null") || {}); }
+  catch { return base; }
+}
+function saveConduct(c) { localStorage.setItem("md_rpg_conduct", JSON.stringify(c)); }
+function recordKillConduct(minLifeFrac, battleAccuracy) {
+  const c = loadConduct();
+  c.totalBattles += 1;
+  if (minLifeFrac >= 0.5) c.heroicBattles += 1;
+  c.accSum += battleAccuracy;
+  c.accCount += 1;
+  saveConduct(c);
+  return c;
+}
+function recordPotionConduct() {
+  const c = loadConduct();
+  c.potionsUsed += 1;
+  saveConduct(c);
+  return c;
+}
+
+// ---------- progresso dos mundos no mapa (local; servidor manda em unlocked/completed) ----------
+function loadGuestWorlds() {
+  const base = {};
+  for (const id of WORLD_ORDER) base[id] = { unlocked: id === "caverna", completed: false, progress: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem("md_guest_rpg_worlds") || "null") || {};
+    for (const id of WORLD_ORDER) if (saved[id]) base[id] = Object.assign(base[id], saved[id]);
+    return base;
+  } catch { return base; }
+}
+function saveGuestWorlds(w) { localStorage.setItem("md_guest_rpg_worlds", JSON.stringify(w)); }
+function rpgWorldState(worldId) {
+  const w = (state.rpgWorlds && state.rpgWorlds[worldId]) || { unlocked: worldId === "caverna", completed: false, progress: 0 };
+  return w;
+}
+function setWorldProgress(worldId, progress) {
+  if (!state.rpgWorlds) state.rpgWorlds = loadGuestWorlds();
+  const w = state.rpgWorlds[worldId];
+  if (!w) return;
+  w.progress = Math.max(w.progress || 0, progress);
+  if (!state.user) saveGuestWorlds(state.rpgWorlds);
+}
+function completeWorldLocal(worldId) {
+  if (!state.rpgWorlds) state.rpgWorlds = loadGuestWorlds();
+  const w = state.rpgWorlds[worldId];
+  if (!w) return;
+  w.completed = true;
+  w.progress = 4;
+  const next = WORLD_ORDER[WORLD_ORDER.indexOf(worldId) + 1];
+  if (next && state.rpgWorlds[next]) state.rpgWorlds[next].unlocked = true;
+  if (!state.user) saveGuestWorlds(state.rpgWorlds);
+}
+
+// ---------- inventário de loot (local; servidor via /api/hero/items) ----------
+function loadGuestInventory() {
+  try { return JSON.parse(localStorage.getItem("md_guest_inventory") || "[]"); }
+  catch { return []; }
+}
+function saveGuestInventory(items) { localStorage.setItem("md_guest_inventory", JSON.stringify(items)); }
+function getInventory() {
+  if (state.user) return state.heroItems || [];
+  return loadGuestInventory();
+}
+function getEquipped() {
+  const items = getInventory();
+  const eq = {};
+  for (const it of items) if (it.equipped) eq[it.slot] = it;
+  return eq;
+}
+// Sorteio local de loot (mesmas chances do servidor): chefe sempre dropa
+// (Raro 70% / Épico 30%); monstro normal tem 12% (Comum 70% / Raro 25% /
+// Épico 5%). O id local usa o prefixo "local-" para nunca colidir com os
+// ids do servidor na hora do claim.
+function rollLocalLoot(isBoss) {
+  if (!isBoss && Math.random() >= 0.12) return null;
+  const r = Math.random();
+  const rarity = isBoss ? (r < 0.7 ? "Raro" : "Épico") : (r < 0.7 ? "Comum" : r < 0.95 ? "Raro" : "Épico");
+  const slots = ["arma", "armadura", "amuleto"];
+  const slot = slots[Math.floor(Math.random() * slots.length)];
+  const names = (window.RPG_LOOT_NAMES || {})[slot][rarity] || ["Item misterioso"];
+  const name = names[Math.floor(Math.random() * names.length)];
+  return {
+    id: "local-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8),
+    name, rarity, slot, bonus: (window.RPG_LOOT_BONUS || {})[slot][rarity] || 0, equipped: false,
+  };
+}
+function lootBonusText(it) {
+  if (!it) return "";
+  if (it.slot === "arma") return `+${it.bonus} de dano por letra`;
+  if (it.slot === "armadura") return `−${it.bonus}% do dano do contra-ataque`;
+  return `+${it.bonus} de vida máxima`;
+}
+// Bônus dos itens equipados (um por slot, com os tetos do servidor:
+// arma +6 de dano, armadura 40% de redução, amuleto +20 de vida máxima).
+function equippedBonuses() {
+  if (state.user && state.heroBonuses) return state.heroBonuses;
+  const eq = getEquipped();
+  let weaponDamage = 0, armorReductionPct = 0, maxLifeBonus = 0;
+  if (eq.arma) weaponDamage += Number(eq.arma.bonus) || 0;
+  if (eq.armadura) armorReductionPct += Number(eq.armadura.bonus) || 0;
+  if (eq.amuleto) maxLifeBonus += Number(eq.amuleto.bonus) || 0;
+  return {
+    weaponDamage: Math.min(6, weaponDamage),
+    armorReductionPct: Math.min(40, armorReductionPct),
+    maxLifeBonus: Math.min(20, maxLifeBonus),
+  };
+}
+function addLootToInventory(loot) {
+  if (!loot) return;
+  if (state.user) {
+    state.heroItems = (state.heroItems || []).concat([Object.assign({ equipped: false }, loot)]);
+    return;
+  }
+  const items = loadGuestInventory();
+  items.unshift(Object.assign({ equipped: false }, loot));
+  saveGuestInventory(items);
+}
+
+// ---------- XP da conta do convidado (local; transferido via resultados no claim) ----------
+function loadGuestAccount() {
+  const base = { xp: 0, level: 1 };
+  try {
+    const saved = JSON.parse(localStorage.getItem("md_guest_account") || "null") || {};
+    base.xp = Math.max(0, Math.round(Number(saved.xp) || 0));
+    base.level = accountLevelForXp(base.xp);
+    return base;
+  } catch { return base; }
+}
+function saveGuestAccount(a) { localStorage.setItem("md_guest_account", JSON.stringify({ xp: a.xp })); }
+function addGuestAccountXp(n) {
+  const a = loadGuestAccount();
+  a.xp += Math.max(0, Math.round(n || 0));
+  a.level = accountLevelForXp(a.xp);
+  saveGuestAccount(a);
+  return a;
+}
+function loadGuestBestWave() {
+  return Math.max(0, Math.round(Number(localStorage.getItem("md_guest_best_wave") || 0)));
+}
+function saveGuestBestWave(n) {
+  localStorage.setItem("md_guest_best_wave", String(Math.max(loadGuestBestWave(), Math.round(n || 0))));
+}
+function getBestWave() {
+  if (state.user) return state.bestWave || 0;
+  return loadGuestBestWave();
+}
+
 // ---------- estrelas: os mesmos critérios do servidor (starsFor) ----------
 // 3★: precisão ≥ 95% e PPM ≥ 50 · 2★: precisão ≥ 85% e PPM ≥ 30 · 1★: abaixo.
 // Na derrota da Aventura RPG não há estrelas (0), mesmo com boa precisão.
@@ -67,7 +270,7 @@ function starCriteriaText() {
   return "3★: precisão ≥ 95% e PPM ≥ 50 · 2★: precisão ≥ 85% e PPM ≥ 30 · 1★: abaixo disso";
 }
 function starsExplanation(stars, acc, ppm, won) {
-  if (won === false) return "Derrota: nenhuma estrela — vença os 3 monstros para ganhar estrelas.";
+  if (won === false) return "Derrota: nenhuma estrela — vença os 4 monstros do mundo para ganhar estrelas.";
   if (stars >= 3) return `3 estrelas! Você fez ${acc}% de precisão e ${ppm} PPM — acima dos mínimos.`;
   if (stars === 2) {
     const falta = [];
@@ -95,7 +298,15 @@ const state = {
   progress: null,
   settings: loadLocalSettings(),
   hero: null,
+  heroItems: null, // itens de loot (servidor ou convidado)
+  heroBonuses: null, // bônus dos equipados { weaponDamage, armorReductionPct, maxLifeBonus }
   daily: null,
+  rpgWorlds: loadGuestWorlds(), // { caverna: { unlocked, completed, progress }, ... }
+  rpgDestiny: null, // { path, heroicBattles, totalBattles, potionsUsed, accuracy }
+  rpgFinalBoss: null, // { id, name, hp, gold, xp, ending }
+  bestWave: loadGuestBestWave(),
+  mapWorld: "caverna", // mundo selecionado no mapa
+  rpgRun: null, // jornada em andamento num mundo: { worldId, monsterIdx, adventureId, heroHp, defeated, ... }
 };
 
 function loadLocalSettings() {
@@ -112,7 +323,7 @@ function saveLocalSettings() {
 }
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 function loadGuestHero() {
-  const base = { gold: 0, heroXp: 0, heroLevel: 1, potions: 0, weaponLevel: 0, armorLevel: 0 };
+  const base = { gold: 0, heroXp: 0, heroLevel: 1, potions: 0, bigPotions: 0, weaponLevel: 0, armorLevel: 0 };
   try { return Object.assign(base, JSON.parse(localStorage.getItem("md_guest_hero") || "null") || {}); }
   catch { return base; }
 }
@@ -224,6 +435,7 @@ function playBattleSound(kind) {
     else if (kind === "crit") { tone(440, 0.1, "square", 1); tone(880, 0.16, "square", 0.9, 0.06); }
     else if (kind === "hurt") tone(110, 0.25, "sawtooth", 1);
     else if (kind === "victory") [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, "triangle", 0.9, i * 0.09));
+    else if (kind === "levelup") [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, "triangle", 1, i * 0.08));
     else if (kind === "defeat") [400, 300, 200, 120].forEach((f, i) => tone(f, 0.22, "sawtooth", 0.9, i * 0.12));
   } catch { /* áudio indisponível */ }
 }
@@ -243,6 +455,7 @@ function showView(id) {
   if (id === "settings") renderSettings();
   if (id === "home") renderHome();
   if (id === "account") renderAccountArea();
+  if (id === "rpg-map") renderRpgMap();
 }
 $$("[data-view]").forEach((b) => b.addEventListener("click", () => { $("#more-sheet").classList.remove("show"); showView(b.dataset.view); }));
 $("#tab-more").addEventListener("click", () => $("#more-sheet").classList.add("show"));
@@ -262,15 +475,11 @@ function renderModeGrid() {
     btn.className = "btn small";
     btn.textContent = "▶ Jogar";
     if (m.id === "diario" && isDailyDone()) { btn.disabled = true; btn.textContent = "Concluído hoje"; }
-    btn.addEventListener("click", () => { if (m.id === "rpg") openRpgIntro(); else startGame(m.id); });
+    btn.addEventListener("click", () => { if (m.id === "rpg") showView("rpg-map"); else startGame(m.id); });
     div.appendChild(btn);
     grid.appendChild(div);
   }
 }
-
-function openRpgIntro() { $("#rpg-intro-modal").classList.add("show"); }
-$("#btn-rpg-start").addEventListener("click", () => { $("#rpg-intro-modal").classList.remove("show"); startGame("rpg"); });
-$("#btn-rpg-back").addEventListener("click", () => $("#rpg-intro-modal").classList.remove("show"));
 
 function computeGuestRecords() {
   const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
@@ -322,9 +531,119 @@ async function renderHome() {
 }
 $("#btn-daily").addEventListener("click", () => startGame("diario"));
 $("#btn-start-now").addEventListener("click", () => startGame("rapida"));
-$("#btn-rpg-again").addEventListener("click", () => startGame("rpg"));
+$("#btn-rpg-again").addEventListener("click", () => showView("rpg-map"));
+$("#btn-map-home").addEventListener("click", () => showView("home"));
+$("#btn-waves-start").addEventListener("click", () => startGame("ondas"));
 $("#btn-rpg-ranking").addEventListener("click", () => showView("ranking"));
 $("#btn-rpg-home").addEventListener("click", () => showView("home"));
+
+// ---------- Mapa da Aventura RPG ----------
+// O mapa mostra a jornada: três mundos, o caminho de nós de cada mundo
+// (um nó por monstro/chefe), o herói avançando, nós concluídos, o atual
+// destacado e os bloqueados trancados. Tocar no nó atual começa a batalha.
+async function ensureHeroItems() {
+  if (!state.user) return;
+  if (state.heroItems !== null) return;
+  try {
+    const res = await api("/api/hero/items");
+    state.heroItems = res.items || [];
+    if (res.bonuses) state.heroBonuses = res.bonuses;
+  } catch { state.heroItems = []; }
+}
+function renderRpgMap() {
+  const d = getDestiny();
+  const dest = $("#destiny-card");
+  if (dest) {
+    const pathLabel = d.path === "heroi" ? "Herói" : "Sobrevivente";
+    const acc = Math.round(d.accuracy || 0);
+    dest.innerHTML = `
+      <div class="row" style="justify-content:space-between">
+        <div><span class="small muted">🧭 SEU CAMINHO</span><div class="destiny-path ${d.path}">Seu caminho: ${pathLabel}</div></div>
+        <span class="small muted">Batalhas heroicas: <b>${d.heroicBattles}/${d.totalBattles}</b> · Precisão média: <b>${acc}%</b> · Poções usadas: <b>${d.potionsUsed}</b></span>
+      </div>
+      <p class="small muted" style="margin-top:8px"><b>Como o final é decidido:</b> vença as batalhas sem deixar sua vida cair abaixo da metade e mantenha a precisão média acima de 90% — assim você chega como <b>Herói</b> e enfrenta o <b>Dragão das Sombras de verdade</b> (1000 de vida), vivendo o final verdadeiro. Quem chega ferido e com muitos erros enfrenta o <b>Dragão Enfraquecido</b> (650 de vida) e outro final. Cada batalha conta.</p>`;
+  }
+  // Mundo selecionado: o primeiro desbloqueado e não concluído (ou o último).
+  const worlds = WORLD_ORDER.map((id) => ({ id, w: worldById(id), st: rpgWorldState(id) }));
+  if (!worlds.find((x) => x.id === state.mapWorld && x.st.unlocked)) {
+    const firstOpen = worlds.find((x) => x.st.unlocked && !x.st.completed) || worlds[worlds.length - 1];
+    state.mapWorld = firstOpen.id;
+  }
+  const cards = $("#world-cards");
+  if (cards) {
+    cards.innerHTML = "";
+    for (const { id, w, st } of worlds) {
+      const div = document.createElement("div");
+      div.className = "card world-card" + (st.completed ? " completed" : "") + (st.unlocked ? "" : " locked");
+      div.style.setProperty("--world-color", w.colorDeep);
+      const prev = WORLD_ORDER[WORLD_ORDER.indexOf(id) - 1];
+      const prevName = prev ? worldById(prev).name : "";
+      const enemies = worldEnemies(id);
+      div.innerHTML = `
+        <div class="row" style="justify-content:space-between"><h3 style="margin:0">${w.name}</h3><span class="badge">${st.completed ? "✓ Concluído" : st.unlocked ? "Desbloqueado" : "🔒 Bloqueado"}</span></div>
+        <p class="world-story">${w.story}</p>
+        <ul class="world-enemies">${enemies.map((e, i) => `<li class="${e.boss ? "boss-li" : ""}"><span>${e.boss ? "👑 " : ""}${e.name}</span><span class="muted">${e.hp} de vida</span></li>`).join("")}</ul>
+        <p class="small muted">Recompensa por monstro: ${w.rewardGold[0]}–${w.rewardGold[3]} 🪙 · ${w.rewardXp[0]}–${w.rewardXp[3]} XP do herói${id === "castelo" ? " (o chefe final depende do seu caminho)" : ""}</p>
+        ${st.unlocked ? "" : `<p class="small muted">🔒 Conclua <b>${prevName}</b> para desbloquear este mundo.</p>`}
+        <button class="btn small" style="width:100%; margin-top:8px" ${st.unlocked ? "" : "disabled"}>${state.mapWorld === id ? "📍 Ver caminho" : "Ver caminho"}</button>`;
+      const btn = div.querySelector("button");
+      btn.addEventListener("click", () => { state.mapWorld = id; renderRpgMap(); document.getElementById("map-world-title").scrollIntoView({ behavior: "smooth", block: "start" }); });
+      cards.appendChild(div);
+    }
+  }
+  const sel = worldById(state.mapWorld);
+  const selSt = rpgWorldState(state.mapWorld);
+  const title = $("#map-world-title");
+  if (title) title.textContent = sel ? sel.name : "";
+  const story = $("#map-world-story");
+  if (story) story.textContent = sel ? sel.story : "";
+  const path = $("#rpg-map-path");
+  if (path) {
+    path.innerHTML = "";
+    const enemies = worldEnemies(state.mapWorld);
+    enemies.forEach((e, i) => {
+      const done = i < selSt.progress;
+      const current = selSt.unlocked && i === selSt.progress && !selSt.completed;
+      const locked = !selSt.unlocked || i > selSt.progress;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "map-node" + (done ? " done" : "") + (current ? " current" : "") + (locked ? " locked" : "");
+      btn.disabled = !current;
+      btn.innerHTML = `
+        ${current ? `<span class="hero-token" title="Você está aqui" aria-label="Você está aqui">🧑</span>` : ""}
+        <span class="node-ico" aria-hidden="true">${done ? "💀" : e.emoji}</span>
+        <span class="node-info"><span class="node-name">${e.boss ? "👑 " : ""}${e.name}</span><br><span class="node-meta">${e.hp} de vida · contra-ataque ${e.damage} por erro${e.boss ? " · CHEFE" : ""}</span></span>
+        <span class="node-tag">${done ? "✓ Derrotado" : current ? "⚔️ Lutar" : locked ? "🔒" : ""}</span>`;
+      if (current) btn.addEventListener("click", () => startGame("rpg", { worldId: state.mapWorld, monsterIdx: i }));
+      path.appendChild(btn);
+    });
+    if (selSt.completed) {
+      const done = document.createElement("p");
+      done.className = "small muted";
+      done.style.textAlign = "center";
+      done.textContent = `✓ Mundo ${sel.name} concluído! Quer tentar de novo, com outra história?`;
+      path.appendChild(done);
+      const replay = document.createElement("button");
+      replay.type = "button";
+      replay.className = "btn ghost";
+      replay.style.width = "100%";
+      replay.textContent = "↻ Rejogar este mundo";
+      replay.addEventListener("click", () => {
+        state.rpgRun = null;
+        if (!state.rpgWorlds) state.rpgWorlds = loadGuestWorlds();
+        state.rpgWorlds[state.mapWorld].progress = 0;
+        if (!state.user) saveGuestWorlds(state.rpgWorlds);
+        renderRpgMap();
+      });
+      path.appendChild(replay);
+    }
+  }
+  const wb = $("#waves-best");
+  if (wb) {
+    const bw = getBestWave();
+    wb.textContent = bw > 0 ? `Sua melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
+  }
+}
 
 // ---------- usuário / conta ----------
 let heartbeatId = null;
@@ -355,6 +674,23 @@ async function refreshMe() {
     try {
       const p = await api("/api/progress");
       state.progress = p;
+      // RPG 2.0: mundos, destino, chefe final e melhor onda vêm do servidor;
+      // o progresso DENTRO de um mundo (qual monstro é o atual) é local.
+      if (p.rpgWorlds) {
+        const local = loadGuestWorlds();
+        state.rpgWorlds = {};
+        for (const id of WORLD_ORDER) {
+          state.rpgWorlds[id] = {
+            unlocked: !!(p.rpgWorlds[id] && p.rpgWorlds[id].unlocked),
+            completed: !!(p.rpgWorlds[id] && p.rpgWorlds[id].completed),
+            progress: (local[id] && local[id].progress) || 0,
+          };
+          if (state.rpgWorlds[id].completed) state.rpgWorlds[id].progress = 4;
+        }
+      }
+      if (p.rpgDestiny) state.rpgDestiny = p.rpgDestiny;
+      if (p.rpgFinalBoss) state.rpgFinalBoss = p.rpgFinalBoss;
+      if (typeof p.rpgBestWave === "number") state.bestWave = p.rpgBestWave;
       if (p.settings) Object.assign(state.settings, { theme: p.settings.theme, sound: p.settings.sound, volume: p.settings.volume, vibration: p.settings.vibration, fontSize: p.settings.fontSize, soundOn: p.settings.soundOn, hardcore: p.settings.hardcore, hardcoreStreak: p.settings.hardcoreStreak });
       applySettings();
     } catch { /* segue sem progresso */ }
@@ -411,18 +747,33 @@ $("#auth-submit").addEventListener("click", async () => {
       await api("/api/register", "POST", displayName ? { username, password, displayName } : { username, password });
     }
     await api("/api/login", "POST", { username, password });
-    // Reivindica o progresso de convidado (results + settings + daily + hero).
+    // Reivindica o progresso de convidado (results + settings + daily + hero
+    // + RPG 2.0: mundos concluídos, melhor onda, itens de loot e conduta).
     const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
     const dailyDone = localStorage.getItem("md_daily_done") === todayStr() ? todayStr() : null;
     let guestHero = null;
     try { guestHero = JSON.parse(localStorage.getItem("md_guest_hero") || "null"); } catch { guestHero = null; }
-    if (guest.length || dailyDone || guestHero) {
+    const guestWorlds = loadGuestWorlds();
+    const completedWorlds = WORLD_ORDER.filter((w) => guestWorlds[w] && guestWorlds[w].completed);
+    const guestItems = loadGuestInventory().map((it) => Object.assign({}, it, { equipped: !!(getEquipped()[it.slot] && getEquipped()[it.slot].id === it.id) }));
+    const guestConduct = loadConduct();
+    const guestBestWave = loadGuestBestWave();
+    if (guest.length || dailyDone || guestHero || completedWorlds.length || guestItems.length || guestConduct.totalBattles > 0 || guestBestWave > 0) {
       const claimBody = { results: guest, settings: state.settings };
       if (dailyDone) claimBody.dailyDone = dailyDone;
       if (guestHero) claimBody.hero = guestHero;
+      if (completedWorlds.length) claimBody.worlds = completedWorlds;
+      if (guestBestWave > 0) claimBody.bestWave = guestBestWave;
+      if (guestItems.length) claimBody.items = guestItems;
+      if (guestConduct.totalBattles > 0 || guestConduct.potionsUsed > 0) claimBody.conduct = guestConduct;
       const r = await api("/api/claim", "POST", claimBody);
       localStorage.removeItem("md_guest_results");
       localStorage.removeItem("md_guest_hero");
+      localStorage.removeItem("md_guest_inventory");
+      localStorage.removeItem("md_guest_rpg_worlds");
+      localStorage.removeItem("md_rpg_conduct");
+      localStorage.removeItem("md_guest_best_wave");
+      localStorage.removeItem("md_guest_account");
       err.textContent = "";
       if (r && r.claimed) alert(`Bem-vindo(a)! ${r.claimed} partida(s) de convidado foram transferidas para sua conta.`);
     }
@@ -465,9 +816,12 @@ async function renderAccountArea() {
     if (b) b.addEventListener("click", () => openAuth("login"));
     const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
     const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
+    const ga = loadGuestAccount();
     if (summaryEl) summaryEl.innerHTML = `<div class="stats">
       <div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div>
-      <div class="stat"><b>${best}</b><span>Melhor PPM</span></div></div>
+      <div class="stat"><b>${best}</b><span>Melhor PPM</span></div>
+      <div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div>
+      <div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div></div>
       <p class="small muted">Crie uma conta para guardar esse progresso e continuar em qualquer aparelho.</p>`;
     if (pwCard) pwCard.hidden = true;
     if (delCard) delCard.hidden = true;
@@ -702,7 +1056,7 @@ function updateFallBuffer() {
   box.hidden = game.mode !== "caindo";
 }
 
-async function startGame(mode) {
+async function startGame(mode, opts) {
   if (mode === "diario" && state.user) {
     try {
       const d = await api("/api/daily");
@@ -712,12 +1066,16 @@ async function startGame(mode) {
   if (mode === "diario" && !state.user) {
     if (localStorage.getItem("md_daily_done") === new Date().toISOString().slice(0, 10)) { alert("Você já concluiu o Desafio Diário de hoje. Volte amanhã!"); return; }
   }
-  if (mode === "rpg") {
+  if (mode === "rpg" || mode === "ondas") {
     if (state.user) {
-      try { state.hero = await api("/api/hero"); } catch { state.hero = { gold: 0, potions: 0, weaponLevel: 0, armorLevel: 0, heroLevel: 1, heroXp: 0 }; }
+      try {
+        const h = await api("/api/hero");
+        state.hero = h;
+        if (h.bonuses) state.heroBonuses = h.bonuses;
+      } catch { state.hero = { gold: 0, potions: 0, bigPotions: 0, weaponLevel: 0, armorLevel: 0, heroLevel: 1, heroXp: 0 }; }
     } else {
       const gh = loadGuestHero();
-      state.hero = { gold: gh.gold, potions: gh.potions, weaponLevel: gh.weaponLevel, armorLevel: gh.armorLevel, heroLevel: gh.heroLevel, heroXp: gh.heroXp };
+      state.hero = { gold: gh.gold, potions: gh.potions, bigPotions: gh.bigPotions || 0, weaponLevel: gh.weaponLevel, armorLevel: gh.armorLevel, heroLevel: gh.heroLevel, heroXp: gh.heroXp };
     }
   }
   stopGame(); // limpa partida anterior e qualquer contagem em andamento
@@ -732,9 +1090,11 @@ async function startGame(mode) {
   phraseEl.style.display = mode === "caindo" ? "none" : "block";
   input.style.display = "block";
   $("#rpg-panel").innerHTML = "";
+  delete $("#rpg-panel").dataset.battleKey;
   $("#play-hint").textContent =
     mode === "caindo" ? "Digite a palavra que está caindo e aperte Espaço para derrubá-la antes que ela chegue ao chão."
-    : mode === "rpg" ? "Cada letra certa ataca o monstro. Cada erro deixa o monstro contra-atacar. Vença os 3 monstros!"
+    : mode === "rpg" ? `Mundo: ${(worldById((opts && opts.worldId) || "caverna") || {}).name || ""} — cada letra certa ataca o monstro. Cada erro deixa o monstro contra-atacar. Vença os 4 monstros do mundo!`
+    : mode === "ondas" ? "Ondas sem fim: cada letra certa ataca, cada erro sofre contra-ataque. A cada onda, o monstro fica mais forte. Quanto tempo você aguenta?"
     : mode === "teclas" ? "Frases montadas com as letras que você mais erra: " + (selectedKeys().join(", ") || "jogue algumas partidas para descobrir") + "."
     : state.settings.hardcore ? "Modo Hardcore ativo: não é possível apagar. 3 frases perfeitas seguidas desativam o modo."
     : "Toque na frase e digite o texto — uma letra por vez. O teclado do celular funciona de verdade.";
@@ -744,7 +1104,8 @@ async function startGame(mode) {
   setPhrase(nextPhraseForMode());
   showTypeHint();
   updateFallBuffer();
-  if (mode === "rpg") initRpg();
+  if (mode === "rpg") initRpg((opts && opts.worldId) || "caverna", (opts && typeof opts.monsterIdx === "number" ? opts.monsterIdx : 0));
+  if (mode === "ondas") initWaves();
   updateHud();
   // Contagem regressiva "3, 2, 1" antes de TODA partida: o relógio e o PPM
   // só começam a contar depois dela, e o nome do modo fica visível.
@@ -787,9 +1148,11 @@ function runCountdown(modeName, done) {
 
 function tick() {
   if (!game.running || game.paused) return;
-  if (game.mode === "rpg" && game.rpg && game.rpg.waitingReward) return;
+  if ((game.mode === "rpg" || game.mode === "ondas") && game.rpg && game.rpg.waitingReward) return;
   if (game.duration && nowElapsed() / 1000 >= game.duration) return endGame();
   updateHud();
+  // As recargas das habilidades contam em segundos: atualiza os botões.
+  if ((game.mode === "rpg" || game.mode === "ondas") && game.rpg) updateRpgPanel();
 }
 
 function pauseGame() {
@@ -932,16 +1295,14 @@ function eraseChar() {
   game.idx = i;
   if (wasOk) {
     game.correct = Math.max(0, game.correct - 1);
-    if (game.mode === "rpg") revertRpgDamage(i);
+    if (game.mode === "rpg" || game.mode === "ondas") revertRpgDamage(i);
   } else if (wasErr) {
-    game.errors = Math.max(0, game.errors - 1);
-    const key = (game.phrase[i] || "").toLowerCase();
-    if (key && game.errorKeys[key]) {
-      game.errorKeys[key] -= 1;
-      if (game.errorKeys[key] <= 0) delete game.errorKeys[key];
-    }
-    // O contra-ataque do monstro já aconteceu: apagar o erro não devolve
-    // a vida do herói (regra documentada em revertRpgDamage).
+    // REGRA (P2b): um erro cometido CONTINUA contado mesmo que a letra seja
+    // apagada — apagar só desmarca a letra. No RPG o contra-ataque já
+    // aconteceu (e a vida não volta); nos modos normais, a precisão também
+    // não "esquece" o erro. Sem isso, apagar e redigitar apagaria o erro
+    // das estatísticas e permitiria 100% de precisão depois de levar dano.
+    // game.errors e game.errorKeys NÃO são decrementados aqui.
   }
   // "Teve erro nesta frase" passa a refletir só o que continua marcado.
   game.phraseHadError = !!phraseEl.querySelector(".ch.err");
@@ -973,7 +1334,7 @@ function revertRpgDamage(charIndex) {
   r.combo = Math.max(0, r.combo - 1);
   if (r.charDamage) r.charDamage[charIndex] = 0;
   if (r.charCrit) r.charCrit[charIndex] = false;
-  renderRpgPanel();
+  updateRpgPanel();
 }
 
 function processChar(ch) {
@@ -993,10 +1354,16 @@ function processChar(ch) {
       document.body.classList.remove("hardcore-error"); void document.body.offsetWidth;
       document.body.classList.add("hardcore-error");
     }
-    if (game.mode === "rpg") monsterCounterattack();
+    if (game.mode === "rpg" || game.mode === "ondas") monsterCounterattack();
   }
   game.idx++;
-  if (game.mode === "rpg" && ok) heroAttack(i);
+  if (game.mode === "rpg" || game.mode === "ondas") {
+    if (game.rpg) {
+      if (ok) game.rpg.battleCorrect++;
+      else { game.rpg.battleErrors++; game.rpg.killErrors++; }
+    }
+  }
+  if ((game.mode === "rpg" || game.mode === "ondas") && ok) heroAttack(i);
   if (!game.hasTyped) { game.hasTyped = true; hideTypeHint(); }
   updateHud();
   if (game.idx >= game.phrase.length) onPhraseComplete();
@@ -1021,7 +1388,7 @@ async function onPhraseComplete() {
     }
   }
   if (game.mode === "classico" || game.mode === "diario") return endGame();
-  if (game.mode === "rpg") {
+  if (game.mode === "rpg" || game.mode === "ondas") {
     if (game.rpg && game.rpg.monsterHp <= 0) return; // a recompensa já trata
     if (game.rpg && !game.rpg.waitingReward) {
       // Bônus por completar a frase: golpe extra que cresce com o nível da arma.
@@ -1030,8 +1397,8 @@ async function onPhraseComplete() {
       game.rpg.monsterHp = Math.max(0, game.rpg.monsterHp - bonus);
       game.rpg.damageDealt += bonus;
       game.rpg.killDamage += bonus;
-      renderRpgPanel();
-      if (game.rpg.monsterHp <= 0) return onMonsterDefeated();
+      updateRpgPanel();
+      if (game.rpg.monsterHp <= 0) return game.rpg.waveMode ? onWaveDefeated() : onMonsterDefeated();
     }
     setPhrase(nextPhraseForMode());
     return;
@@ -1108,33 +1475,68 @@ function tryDestroyWord(found) {
 }
 
 // ---------- Aventura RPG ----------
-function maxHeroHp() { const lvl = state.hero && state.hero.heroLevel ? state.hero.heroLevel : 1; return 100 + (lvl - 1) * 4; }
+function maxHeroHp() {
+  const lvl = state.hero && state.hero.heroLevel ? state.hero.heroLevel : 1;
+  return 100 + (lvl - 1) * 4 + (equippedBonuses().maxLifeBonus || 0);
+}
 function critMultiplier() { const w = state.hero ? state.hero.weaponLevel : 0; return 2 + w * 0.5; }
-function initRpg() {
+function heroDamage() {
+  const w = state.hero ? state.hero.weaponLevel : 0;
+  return 6 + w * 3 + (equippedBonuses().weaponDamage || 0);
+}
+function monsterDamage() {
+  const a = state.hero ? state.hero.armorLevel : 0;
+  const pct = equippedBonuses().armorReductionPct || 0;
+  return Math.max(1, Math.round((monster().damage - a) * (1 - pct / 100)));
+}
+// Uma "jornada" é um mundo inteiro (4 batalhas): o mesmo adventureId vale
+// para os 4 abates (o servidor exige a ordem 1, 2, 3, 4 por aventura) e a
+// vida do herói e os totais da jornada atravessam as batalhas. A jornada
+// fica em state.rpgRun para o jogador poder sair e voltar pelo mapa.
+function initRpg(worldId, monsterIdx) {
+  const enemies = worldEnemies(worldId);
+  const run = state.rpgRun && state.rpgRun.worldId === worldId && state.rpgRun.monsterIdx === monsterIdx ? state.rpgRun : null;
+  const m = enemies[monsterIdx];
   game.rpg = {
-    adventureId: newAdventureId(), // um por aventura; reutilizado nos 3 créditos de recompensa
-    monsterIdx: 0, monsterHp: window.MONSTERS[0].hp, heroHp: maxHeroHp(),
-    combo: 0, crits: 0, damageDealt: 0, biggestCombo: 0, monstersDefeated: 0,
+    adventureId: run ? run.adventureId : newAdventureId(),
+    worldId, monsterIdx, enemies,
+    monsterHp: m.hp, heroHp: run ? run.heroHp : maxHeroHp(),
+    combo: 0, crits: 0, damageDealt: run ? run.damageDealt : 0, biggestCombo: run ? run.biggestCombo : 0,
+    monstersDefeated: run ? run.defeated : 0,
     waitingReward: false,
-    // Estatísticas DESTA luta (zeradas a cada monstro) e totais da aventura.
+    // Estatísticas DESTA luta (zeradas a cada monstro) e totais da jornada.
     killDamage: 0, killCrits: 0, killBiggestCombo: 0, lastKill: null,
-    adventureXp: 0, adventureGold: 0,
+    adventureXp: run ? run.adventureXp : 0, adventureGold: run ? run.adventureGold : 0,
     // Dano causado por cada letra da frase atual (índice → dano aplicado e
     // se foi crítico): permite desfazer exatamente o dano ao apagar a letra.
     charDamage: [], charCrit: [],
+    speech: pick((m.lines && m.lines.length ? m.lines : ["Vou acabar com você!"])),
+    // Conduta DESTA batalha (vai para /api/rpg/reward e decide o destino).
+    minLifeFrac: 1, battleCorrect: 0, battleErrors: 0, killErrors: 0,
+    // Habilidades em batalha (efeitos só do cliente; recargas por tempo).
+    doubleLeft: 0, shield: false, cooldowns: {},
   };
+  setWorldProgress(worldId, monsterIdx);
   renderRpgPanel();
 }
-function monster() { return window.MONSTERS[game.rpg.monsterIdx]; }
-function monsterTaunt() { const m = monster(); return (m && m.taunt) || "Vou acabar com você!"; }
-function heroDamage() { const w = state.hero ? state.hero.weaponLevel : 0; return 6 + w * 3; }
-function monsterDamage() { const a = state.hero ? state.hero.armorLevel : 0; return Math.max(1, monster().damage - a); }
+function monster() {
+  const r = game.rpg;
+  if (!r) return null;
+  if (r.waveMode) return r.monster;
+  return r.enemies[r.monsterIdx];
+}
+function monsterTaunt() { const r = game.rpg; return (r && r.speech) || "Vou acabar com você!"; }
 function heroAttack(charIndex) {
   if (!game.running || !game.rpg || game.rpg.waitingReward) return;
   game.rpg.combo++;
   game.rpg.biggestCombo = Math.max(game.rpg.biggestCombo, game.rpg.combo);
   game.rpg.killBiggestCombo = Math.max(game.rpg.killBiggestCombo, game.rpg.combo);
   let dmg = heroDamage();
+  // Fúria: vida abaixo de 25% → +50% de dano por letra até se curar.
+  const fury = game.rpg.heroHp < maxHeroHp() * 0.25;
+  if (fury) dmg = Math.round(dmg * 1.5);
+  // Golpe Duplo: as próximas 10 letras causam dano dobrado.
+  if (game.rpg.doubleLeft > 0) { dmg *= 2; game.rpg.doubleLeft--; }
   let crit = false;
   if (game.rpg.combo > 0 && game.rpg.combo % 12 === 0) { dmg = Math.round(dmg * critMultiplier()); game.rpg.crits++; game.rpg.killCrits++; crit = true; }
   // Dano aplicado de verdade: só o que sobrou da vida do monstro (sem o
@@ -1148,63 +1550,164 @@ function heroAttack(charIndex) {
   game.rpg.charDamage[charIndex] = applied;
   game.rpg.charCrit[charIndex] = crit;
   playBattleSound(crit ? "crit" : "attack");
-  renderRpgPanel();
-  if (game.rpg.monsterHp <= 0) onMonsterDefeated();
+  updateRpgPanel();
+  const modelEl = document.querySelector(".rpg-monster-model");
+  if (modelEl) { modelEl.classList.remove("hit"); void modelEl.offsetWidth; modelEl.classList.add("hit"); }
+  if (game.rpg.monsterHp <= 0) { if (game.rpg.waveMode) onWaveDefeated(); else onMonsterDefeated(); }
 }
 function monsterCounterattack() {
   if (!game.running || !game.rpg || game.rpg.waitingReward) return;
   game.rpg.combo = 0;
+  // Escudo: bloqueia o próximo contra-ataque (e se consome).
+  if (game.rpg.shield) {
+    game.rpg.shield = false;
+    showToast("🛡️ Escudo bloqueou o contra-ataque!");
+    updateRpgPanel();
+    return;
+  }
   game.rpg.heroHp = Math.max(0, game.rpg.heroHp - monsterDamage());
-  renderRpgPanel();
+  game.rpg.minLifeFrac = Math.min(game.rpg.minLifeFrac, game.rpg.heroHp / maxHeroHp());
+  updateRpgPanel();
+  const modelEl = document.querySelector(".rpg-monster-model");
+  if (modelEl) { modelEl.classList.remove("lunge"); void modelEl.offsetWidth; modelEl.classList.add("lunge"); }
   playBattleSound("hurt");
   if (game.rpg.heroHp <= 0) { playBattleSound("defeat"); return endGame(); }
 }
+
+// ---------- Habilidades do herói em batalha ----------
+function useSkill(skillId) {
+  const r = game.rpg;
+  if (!r || !game.running || game.paused || r.waitingReward) return;
+  const skill = (window.RPG_SKILLS || []).find((s) => s.id === skillId);
+  if (!skill) return;
+  const heroLevel = (state.hero && state.hero.heroLevel) || 1;
+  if (heroLevel < skill.level) { showToast(`🔒 ${skill.name} desbloqueia no nível ${skill.level} do herói.`); return; }
+  const readyAt = r.cooldowns[skillId] || 0;
+  if (Date.now() < readyAt) return;
+  if (skillId === "duplo") {
+    r.doubleLeft = 10;
+    showToast("⚔️ Golpe Duplo! As próximas 10 letras causam dano dobrado.");
+  } else if (skillId === "escudo") {
+    r.shield = true;
+    showToast("🛡️ Escudo ativo! O próximo contra-ataque será bloqueado.");
+  } else if (skillId === "cura") {
+    const healed = Math.min(maxHeroHp() - r.heroHp, 25);
+    r.heroHp += healed;
+    showToast(`💚 Cura Rápida! +${healed} de vida.`);
+  }
+  r.cooldowns[skillId] = Date.now() + skill.cooldown * 1000;
+  playKeySound(true);
+  updateRpgPanel();
+}
+// A arena é construída UMA vez por batalha e depois só atualizada
+// (updateRpgPanel): reconstruir o HTML a cada letra reiniciaria a animação
+// de balanço do monstro e recriaria os botões de habilidade. A chave da
+// batalha muda a cada monstro/onda, então a próxima batalha reconstrói.
 function renderRpgPanel() {
   const p = $("#rpg-panel");
   const r = game.rpg;
-  if (!r) { p.innerHTML = ""; return; }
+  if (!r) { p.innerHTML = ""; delete p.dataset.battleKey; return; }
+  const key = (r.waveMode ? "ondas:" + r.wave : r.worldId + ":" + r.monsterIdx) + ":" + r.adventureId;
+  if (p.dataset.battleKey === key) { updateRpgPanel(); return; }
+  p.dataset.battleKey = key;
   const m = monster();
-  const hero = state.hero || { heroLevel: 1, weaponLevel: 0, armorLevel: 0, gold: 0, potions: 0 };
-  const comboInCycle = r.combo % 12;
-  const comboPct = r.combo > 0 && comboInCycle === 0 ? 100 : (comboInCycle / 12) * 100;
-  const markers = window.MONSTERS.map((mo, i) => {
-    const cls = i < r.monsterIdx ? "done" : i === r.monsterIdx ? "current" : "next";
-    const ico = i < r.monsterIdx ? "💀" : mo.emoji;
-    return `<span class="rpg-marker ${cls}" title="${mo.name}">${ico}</span>`;
-  }).join(`<span class="rpg-marker-sep">›</span>`);
+  const w = r.waveMode ? null : worldById(r.worldId);
+  const hero = state.hero || { heroLevel: 1, weaponLevel: 0, armorLevel: 0, gold: 0, potions: 0, bigPotions: 0 };
+  const model = (window.MONSTER_MODELS || {})[m.model] || "";
+  const markers = r.waveMode
+    ? `<div class="rpg-markers" aria-label="Onda atual"><span class="badge">🌊 ONDA ${r.wave}</span></div>`
+    : `<div class="rpg-markers" aria-label="Progresso do mundo">${r.enemies.map((mo, i) => {
+        const cls = i < r.monsterIdx ? "done" : i === r.monsterIdx ? "current" : "next";
+        const ico = i < r.monsterIdx ? "💀" : mo.emoji;
+        return `<span class="rpg-marker ${cls}" title="${mo.name}">${ico}</span>`;
+      }).join(`<span class="rpg-marker-sep">›</span>`)}</div>`;
+  const bossLine = m.boss && m.bossLine ? `<div class="rpg-boss-line">${m.bossLine}</div>` : "";
+  const skills = (window.RPG_SKILLS || []).map((s) => {
+    const heroLevel = hero.heroLevel || 1;
+    const locked = heroLevel < s.level;
+    return `<button type="button" class="skill-btn${locked ? " locked" : ""}" data-skill="${s.id}" ${locked ? "disabled" : ""} title="${s.desc}">${s.icon} ${s.name}<span class="skill-cd"></span></button>`;
+  }).join("");
   p.innerHTML = `
     <div class="rpg-arena card">
-      <div class="rpg-markers" aria-label="Progresso da aventura">${markers}</div>
+      ${markers}
+      ${bossLine}
       <div class="rpg-stage">
         <div class="rpg-monster-side">
-          <div class="rpg-medallion" aria-hidden="true">${m.emoji}</div>
-          <div class="rpg-speech">${monsterTaunt()}</div>
-          <div class="rpg-monster-name"><b>${m.name}</b> <span class="muted small">Monstro ${r.monsterIdx + 1} de 3</span></div>
-          <div class="hpbar"><i style="width:${(r.monsterHp / m.hp) * 100}%"></i></div>
-          <div class="small">${r.monsterHp}/${m.hp} de vida · contra-ataque ${m.damage} por erro</div>
+          <div class="rpg-monster-model idle${m.boss ? " boss" : ""}" aria-hidden="true">${model || m.emoji}</div>
+          <div class="rpg-speech" id="rpg-speech">${monsterTaunt()}</div>
+          <div class="rpg-monster-name"><b>${m.name}</b> <span class="muted small">${r.waveMode ? `Onda ${r.wave}` : (m.boss ? "👑 Chefe" : `Monstro ${r.monsterIdx + 1} de 4`) + (w ? ` · ${w.name}` : "")}</span> <span id="rpg-fury"></span></div>
+          <div class="hpbar"><i id="rpg-monster-hp-fill"></i></div>
+          <div class="small" id="rpg-monster-hp-text"></div>
         </div>
         <div class="rpg-hero-card">
-          <div class="rpg-hero-head"><b>🧑 Herói</b><span class="muted small">Nv ${hero.heroLevel}</span></div>
-          <div class="hpbar hero"><i style="width:${(r.heroHp / maxHeroHp()) * 100}%"></i></div>
-          <div class="small">${r.heroHp}/${maxHeroHp()} de vida</div>
-          <div class="rpg-seals">
-            <span class="rpg-seal" title="Ouro">🪙 ${hero.gold}</span>
-            <span class="rpg-seal" title="Poções">🧪 ${hero.potions}</span>
-            <span class="rpg-seal" title="Nível da arma">⚔️ ${hero.weaponLevel}</span>
-            <span class="rpg-seal" title="Nível da armadura">🛡️ ${hero.armorLevel}</span>
-          </div>
+          <div class="rpg-hero-head"><b>🧑 Herói</b><span class="muted small">Nv <span id="rpg-hero-level">${hero.heroLevel}</span></span></div>
+          <div class="hpbar hero"><i id="rpg-hero-hp-fill"></i></div>
+          <div class="small" id="rpg-hero-hp-text"></div>
+          <div class="rpg-seals" id="rpg-seals"></div>
         </div>
       </div>
       <div class="combo-bar-wrap">
-        <div class="small muted">Combo: ${r.combo} · ${r.combo > 0 && comboInCycle === 0 ? "💥 CRÍTICO!" : `próximo crítico em ${12 - comboInCycle} acerto(s) seguido(s)`}</div>
-        <div class="combo-bar"><i style="width:${comboPct}%"></i></div>
+        <div class="small muted" id="rpg-combo-text"></div>
+        <div class="combo-bar"><i id="rpg-combo-fill"></i></div>
       </div>
-      <div class="small muted" style="margin-top:8px">Dano por letra: ${heroDamage()} · Crítico: ${critMultiplier()}× a cada 12 acertos seguidos · Completar a frase: +${5 + (hero.weaponLevel || 0) * 5} de dano</div>
+      <div class="rpg-skills" id="rpg-skills">${skills}</div>
+      <div class="small muted" id="rpg-skill-status" style="margin-top:6px"></div>
+      <div class="small muted" style="margin-top:8px" id="rpg-damage-info"></div>
     </div>`;
+  p.querySelectorAll("[data-skill]").forEach((b) => b.addEventListener("click", () => useSkill(b.dataset.skill)));
+  updateRpgPanel();
 }
-// Atualiza SÓ os mostradores do herói na tela de recompensa (ouro, poções,
-// vida e botão de poção) sem recriar o painel — recriar o painel apagaria
-// a tela de recompensa (F1). Usado após usar poção ou comprar na loja.
+// Atualiza só números, barras e botões da arena — sem recriar o HTML.
+function updateRpgPanel() {
+  const r = game.rpg;
+  if (!r || r.waitingReward) return;
+  const p = $("#rpg-panel");
+  if (!p || !p.dataset.battleKey) return;
+  const m = monster();
+  if (!m) return;
+  const hero = state.hero || { heroLevel: 1, weaponLevel: 0, armorLevel: 0, gold: 0, potions: 0, bigPotions: 0 };
+  const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  const setWidth = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = Math.max(0, Math.min(100, pct)) + "%"; };
+  setWidth("rpg-monster-hp-fill", (r.monsterHp / m.hp) * 100);
+  setText("rpg-monster-hp-text", `${r.monsterHp}/${m.hp} de vida · contra-ataque ${monsterDamage()} por erro`);
+  setWidth("rpg-hero-hp-fill", (r.heroHp / maxHeroHp()) * 100);
+  setText("rpg-hero-hp-text", `${r.heroHp}/${maxHeroHp()} de vida`);
+  setText("rpg-hero-level", String(hero.heroLevel));
+  const seals = $("#rpg-seals");
+  if (seals) seals.innerHTML = `<span class="rpg-seal" title="Ouro">🪙 ${hero.gold}</span><span class="rpg-seal" title="Poções">🧪 ${hero.potions}</span><span class="rpg-seal" title="Poções grandes">🧪✨ ${hero.bigPotions || 0}</span><span class="rpg-seal" title="Nível da arma">⚔️ ${hero.weaponLevel}</span><span class="rpg-seal" title="Nível da armadura">🛡️ ${hero.armorLevel}</span>`;
+  const comboInCycle = r.combo % 12;
+  const comboPct = r.combo > 0 && comboInCycle === 0 ? 100 : (comboInCycle / 12) * 100;
+  setText("rpg-combo-text", `Combo: ${r.combo} · ${r.combo > 0 && comboInCycle === 0 ? "💥 CRÍTICO!" : `próximo crítico em ${12 - comboInCycle} acerto(s) seguido(s)`}`);
+  setWidth("rpg-combo-fill", comboPct);
+  // Fúria: vida abaixo de 25% → +50% de dano por letra.
+  const furyEl = $("#rpg-fury");
+  if (furyEl) furyEl.innerHTML = r.heroHp < maxHeroHp() * 0.25 ? `<span class="fury-badge">🔥 FÚRIA +50% de dano</span>` : "";
+  // Habilidades: tempo de recarga visível no botão; travadas mostram o nível.
+  const now = Date.now();
+  const heroLevel = hero.heroLevel || 1;
+  let active = [];
+  if (r.doubleLeft > 0) active.push(`⚔️ Golpe Duplo: ${r.doubleLeft} letra(s) com dano dobrado`);
+  if (r.shield) active.push("🛡️ Escudo ativo: bloqueia o próximo contra-ataque");
+  p.querySelectorAll("[data-skill]").forEach((b) => {
+    const skill = (window.RPG_SKILLS || []).find((s) => s.id === b.dataset.skill);
+    if (!skill) return;
+    const cd = b.querySelector(".skill-cd");
+    if (heroLevel < skill.level) {
+      b.disabled = true;
+      b.classList.add("locked");
+      if (cd) cd.textContent = `Nv ${skill.level}`;
+      return;
+    }
+    b.classList.remove("locked");
+    const readyAt = r.cooldowns[skill.id] || 0;
+    const left = Math.ceil((readyAt - now) / 1000);
+    if (left > 0) { b.disabled = true; if (cd) cd.textContent = `${left}s`; }
+    else { b.disabled = false; if (cd) cd.textContent = ""; }
+    b.classList.toggle("active-skill", (skill.id === "duplo" && r.doubleLeft > 0) || (skill.id === "escudo" && r.shield));
+  });
+  setText("rpg-skill-status", active.join(" · "));
+  setText("rpg-damage-info", `Dano por letra: ${heroDamage()}${r.heroHp < maxHeroHp() * 0.25 ? " (🔥 Fúria: +" + Math.round(heroDamage() * 0.5) + ")" : ""} · Crítico: ${critMultiplier()}× a cada 12 acertos seguidos · Completar a frase: +${5 + (hero.weaponLevel || 0) * 5} de dano`);
+}
 function updateRewardHeroDisplays() {
   const r = game.rpg;
   if (!r) return;
@@ -1216,11 +1719,19 @@ function updateRewardHeroDisplays() {
   if (goldEl && state.hero) goldEl.textContent = `${state.hero.gold} 🪙`;
   const potCount = $("#reward-potions");
   if (potCount && state.hero) potCount.textContent = String(state.hero.potions);
+  const potBigCount = $("#reward-potions-big");
+  if (potBigCount && state.hero) potBigCount.textContent = String(state.hero.bigPotions || 0);
   const pot = $("#btn-use-potion");
   if (pot && state.hero) {
     const n = state.hero.potions || 0;
     pot.textContent = n > 0 ? `🧪 Usar poção (+30 vida) — ${n} disponível(is)` : "🧪 Sem poções — compre na loja abaixo";
     pot.disabled = n <= 0;
+  }
+  const potBig = $("#btn-use-potion-big");
+  if (potBig && state.hero) {
+    const n = state.hero.bigPotions || 0;
+    potBig.textContent = n > 0 ? `🧪✨ Usar poção grande (+60 vida) — ${n} disponível(is)` : "🧪✨ Sem poções grandes — compre na loja abaixo";
+    potBig.disabled = n <= 0;
   }
 }
 
@@ -1231,14 +1742,21 @@ function updateRewardHeroDisplays() {
 // só a si mesma — a loja que não foi usada ficava com ouro/poções antigos
 // (a da recompensa mostrava 40 🪙 / 0 poções depois de comprar 1 poção).
 async function refreshHeroDisplays() {
-  if (state.user) { try { state.hero = await api("/api/hero"); } catch { /* usa o estado atual */ } }
+  if (state.user) {
+    try {
+      const h = await api("/api/hero");
+      state.hero = h;
+      if (h.bonuses) state.heroBonuses = h.bonuses;
+    } catch { /* usa o estado atual */ }
+  }
   updateRewardHeroDisplays();
-  if (game.rpg && !game.rpg.waitingReward) renderRpgPanel();
+  if (game.rpg && !game.rpg.waitingReward) updateRpgPanel();
   const inline = $("#rpg-shop-inline");
   if (inline && inline.style.display !== "none") await renderRpgShopInline();
   await renderHomeShop();
   await renderShop();
   await renderHeroSummary();
+  await renderHeroInventory();
 }
 
 async function onMonsterDefeated() {
@@ -1246,6 +1764,9 @@ async function onMonsterDefeated() {
   if (!r || r.waitingReward) return; // uma recompensa por monstro
   const killIndex = r.monsterIdx + 1;
   const m = monster();
+  const world = worldById(r.worldId);
+  const isBoss = !!m.boss;
+  const isFinalBoss = r.worldId === "castelo" && isBoss;
   r.monstersDefeated++;
   r.waitingReward = true;
   game.paused = true; // o tempo fica pausado na tela de recompensa
@@ -1259,16 +1780,36 @@ async function onMonsterDefeated() {
   hideTypeHint();
   const pauseBtn = $("#btn-pause");
   if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausado"; }
+  // Animação de derrota: o monstro cai e some antes da tela de recompensa.
+  const modelEl = document.querySelector(".rpg-monster-model");
+  if (modelEl) { modelEl.classList.remove("idle", "hit", "lunge"); modelEl.classList.add("defeated"); }
+  const rewardShownAt = Date.now();
   // Estatísticas DESTA luta, antes de zerar para o próximo monstro.
   r.lastKill = { monster: m.name, damage: r.killDamage, crits: r.killCrits, biggestCombo: r.killBiggestCombo };
-  // Crédito IMEDIATO da recompensa (F2): o ouro/XP entram agora, para poder
+  // Precisão DESTA batalha (o servidor faz a média por batalha para o destino).
+  const battleTotal = r.battleCorrect + r.battleErrors;
+  const battleAcc = battleTotal ? Math.round((r.battleCorrect / battleTotal) * 100) : 100;
+  // Impecável: o chefe caiu sem nenhum erro E sem o herói levar dano
+  // (vida cheia a batalha inteira) — é o que desbloqueia "Mundo Impecável".
+  const flawless = isBoss && r.killErrors === 0 && r.minLifeFrac >= 1;
+  // Crédito IMEDIATO da recompensa: o ouro/XP entram agora, para poder
   // gastar na loja entre as lutas — e sair daqui não perde o que já ganhou.
-  let xp = RPG_KILL_XP(killIndex); // 45 / 60 / 75
-  let gold = RPG_KILL_GOLD; // 40
+  const fallback = worldKillReward(r.worldId, killIndex);
+  let xp = fallback.xp;
+  let gold = fallback.gold;
   let creditNote = "";
+  let loot = null;
+  let lootKnown = false; // o servidor disse se houve loot (null = nenhum)
+  let newAchievements = [];
+  let ending = null;
+  const levelBefore = (state.hero && state.hero.heroLevel) || 1;
+  const maxHpBefore = maxHeroHp();
   if (state.user) {
     try {
-      const res = await api("/api/rpg/reward", "POST", { adventureId: r.adventureId, killIndex, monster: m.name });
+      const res = await api("/api/rpg/reward", "POST", {
+        adventureId: r.adventureId, worldId: r.worldId, killIndex, monster: m.name,
+        flawless, minLife: r.minLifeFrac, potionsUsed: loadConduct().potionsUsed, accuracy: battleAcc,
+      });
       xp = res.xp ?? xp;
       gold = res.gold ?? gold;
       state.hero = Object.assign({}, state.hero, {
@@ -1276,6 +1817,11 @@ async function onMonsterDefeated() {
         heroLevel: res.heroLevel ?? (state.hero ? state.hero.heroLevel : 1),
         heroXp: res.heroXp ?? (state.hero ? state.hero.heroXp : 0),
       });
+      if ("loot" in res) { loot = res.loot; lootKnown = true; }
+      if (Array.isArray(res.newAchievements)) newAchievements = res.newAchievements;
+      if (res.destiny) state.rpgDestiny = res.destiny;
+      if (res.ending) ending = res.ending;
+      if (res.worldCompleted) completeWorldLocal(r.worldId);
     } catch (e) {
       if (e.status === 409) {
         // Já creditado antes (repetição da mesma aventura): vale a fórmula;
@@ -1283,9 +1829,15 @@ async function onMonsterDefeated() {
         try { state.hero = await api("/api/hero"); } catch { /* segue com os valores locais */ }
       } else if (e.status === 429) {
         gold = 0;
-        creditNote = "Limite diário de ouro atingido (360 🪙/dia) — o ouro desta vitória não foi creditado.";
+        creditNote = `Limite diário de ouro atingido (${RPG_DAILY_GOLD_CAP} 🪙/dia) — o ouro desta vitória não foi creditado.`;
       } else {
-        creditNote = "Não foi possível confirmar a recompensa no servidor — os valores mostrados são os da batalha.";
+        // Servidor sem o contrato RPG 2.0 (ou fora do ar): crédito local,
+        // com os mesmos valores, para a recompensa nunca se perder.
+        const gh = Object.assign({}, loadGuestHero(), state.hero || {});
+        gh.gold = (gh.gold || 0) + gold;
+        addHeroXp(gh, xp);
+        state.hero = gh;
+        if (state.user) creditNote = "Recompensa guardada neste aparelho (o servidor não confirmou) — ela vale para esta sessão.";
       }
     }
   } else {
@@ -1295,45 +1847,81 @@ async function onMonsterDefeated() {
     saveGuestHero(gh);
     state.hero = Object.assign({}, state.hero, gh);
   }
+  // Conduta desta batalha (local; o servidor soma a dele no /api/rpg/reward).
+  recordKillConduct(r.minLifeFrac, battleAcc);
+  // Loot local quando o servidor não respondeu sobre loot.
+  if (!lootKnown) {
+    loot = rollLocalLoot(isBoss);
+    if (loot) addLootToInventory(loot);
+  } else if (loot) {
+    addLootToInventory(loot);
+  }
   r.adventureXp += xp;
   r.adventureGold += gold;
   // Vida recuperada na hora da recompensa (+10, até o máximo).
   r.heroHp = Math.min(maxHeroHp(), r.heroHp + RPG_KILL_HEAL);
+  // Subida de nível do herói (P2c): celebrada na tela de recompensa.
+  const levelAfter = (state.hero && state.hero.heroLevel) || 1;
+  const maxHpAfter = maxHeroHp();
+  const leveledUp = levelAfter > levelBefore;
+  if (leveledUp) playBattleSound("levelup");
   if (!game.running || game.rpg !== r) return; // o jogador saiu no meio do crédito
-  const next = window.MONSTERS[r.monsterIdx + 1];
+  // A tela de recompensa só aparece depois da animação de derrota (650ms).
+  const wait = Math.max(0, 650 - (Date.now() - rewardShownAt));
+  await new Promise((res) => setTimeout(res, wait));
+  if (!game.running || game.rpg !== r) return;
+  // Guarda a jornada para a próxima batalha (mesma aventura, mesma vida).
+  state.rpgRun = {
+    worldId: r.worldId, monsterIdx: r.monsterIdx + 1, adventureId: r.adventureId,
+    heroHp: r.heroHp, defeated: r.monstersDefeated,
+    damageDealt: r.damageDealt, biggestCombo: r.biggestCombo,
+    adventureXp: r.adventureXp, adventureGold: r.adventureGold,
+  };
+  if (isBoss) completeWorldLocal(r.worldId);
+  else setWorldProgress(r.worldId, r.monsterIdx + 1);
+  const next = r.enemies[r.monsterIdx + 1];
   const p = $("#rpg-panel");
-  const last = r.monsterIdx === 2;
-  const hero = state.hero || { gold: 0, potions: 0 };
+  const last = r.monsterIdx === r.enemies.length - 1;
+  const hero = state.hero || { gold: 0, potions: 0, bigPotions: 0 };
   const kill = r.lastKill;
+  const rarity = loot ? (window.RPG_LOOT_RARITY || {})[loot.rarity] : null;
+  const nextIsBoss = next && next.boss;
   p.innerHTML = `
     <div class="card highlight" style="text-align:center">
       <h2>🎉 Monstro derrotado: ${m.name}!</h2>
+      ${leveledUp ? `<div class="levelup-banner"><div class="lvl-title">🎉 Nível UP! Herói Nv ${levelAfter}</div><div class="small">Sua vida máxima subiu de ${maxHpBefore} para ${maxHpAfter}!</div></div>` : ""}
       <div class="stats">
         <div class="stat"><b>${kill.damage}</b><span>Dano nesta luta</span></div>
         <div class="stat"><b>${kill.crits}</b><span>Críticos</span></div>
         <div class="stat"><b>${kill.biggestCombo}</b><span>Maior combo</span></div>
-        <div class="stat"><b>${accuracy()}%</b><span>Precisão até aqui</span></div>
+        <div class="stat"><b>${battleAcc}%</b><span>Precisão nesta luta</span></div>
         <div class="stat"><b>+${xp} XP</b><span>XP do herói</span></div>
         <div class="stat"><b>+${gold} 🪙</b><span>Ouro</span></div>
       </div>
+      ${loot ? `<p class="loot-line">🎁 Saque: <span class="loot-rarity-${String(loot.rarity).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}" style="color:${rarity ? rarity.color : "inherit"}">${loot.name} (${rarity ? rarity.label : loot.rarity})</span></p><p class="small muted">${lootBonusText(loot)} · veja no Inventário do herói, no Progresso.</p>` : ""}
+      ${newAchievements.length ? `<p class="small" style="margin-top:8px">🏆 Conquista desbloqueada: ${newAchievements.map((a) => a.name || a).join(", ")}</p>` : ""}
       <div class="reward-hero">
         <div class="small muted">Sua vida: <b id="reward-hero-hp-text">${r.heroHp}/${maxHeroHp()}</b> <span class="ok">(+${RPG_KILL_HEAL} recuperados)</span></div>
         <div class="hpbar hero"><i id="reward-hero-hp-fill" style="width:${(r.heroHp / maxHeroHp()) * 100}%"></i></div>
-        <p class="small muted">Seu ouro: <b id="reward-gold">${hero.gold} 🪙</b> · Poções: <b id="reward-potions">${hero.potions}</b></p>
+        <p class="small muted">Seu ouro: <b id="reward-gold">${hero.gold} 🪙</b> · Poções: <b id="reward-potions">${hero.potions}</b> · Poções grandes: <b id="reward-potions-big">${hero.bigPotions || 0}</b></p>
       </div>
       ${creditNote ? `<p class="small" style="color:var(--gold)">${creditNote}</p>` : ""}
       ${next ? `
       <div class="card rpg-next-card">
         <div class="rpg-medallion small" aria-hidden="true">${next.emoji}</div>
-        <div><b>Próximo oponente: ${next.name}</b><div class="small muted">Vida ${next.hp} · contra-ataque ${next.damage} por erro</div><div class="small muted">${next.taunt || ""}</div></div>
-      </div>` : `<p class="muted">Você venceu todos os monstros!</p>`}
+        <div><b>${nextIsBoss ? "👑 Chefe: " : "Próximo oponente: "}${next.name}</b><div class="small muted">Vida ${next.hp} · contra-ataque ${next.damage} por erro</div><div class="small muted">${nextIsBoss && next.bossLine ? next.bossLine : (next.lines && next.lines[0]) || ""}</div></div>
+      </div>` : `<p class="muted">Você venceu todos os monstros de ${world ? world.name : "este mundo"}!</p>`}
       <div class="row" style="justify-content:center; margin-top:12px">
         ${!last ? `<button class="btn" id="btn-continue">⚔️ Continuar batalhando</button>` : `<button class="btn" id="btn-continue">🏆 Ver resultado final</button>`}
         <button class="btn ghost" id="btn-use-potion" ${(hero.potions || 0) > 0 ? "" : "disabled"}>${(hero.potions || 0) > 0 ? `🧪 Usar poção (+30 vida) — ${hero.potions} disponível(is)` : "🧪 Sem poções — compre na loja abaixo"}</button>
+        <button class="btn ghost" id="btn-use-potion-big" ${(hero.bigPotions || 0) > 0 ? "" : "disabled"}>${(hero.bigPotions || 0) > 0 ? `🧪✨ Usar poção grande (+60 vida) — ${hero.bigPotions} disponível(is)` : "🧪✨ Sem poções grandes — compre na loja abaixo"}</button>
         <button class="btn ghost" id="btn-rpg-shop">🛒 Loja do herói</button>
       </div>
       <div id="rpg-shop-inline" style="display:none; margin-top:12px"></div>
     </div>`;
+  // O final desta jornada (só no mundo 3, com o chefe final) viaja até a
+  // tela de vitória em game.rpg.ending.
+  if (isFinalBoss) r.ending = ending || (getDestiny().path === "heroi" ? "verdadeiro" : "sobrevivente");
   $("#btn-continue").addEventListener("click", () => {
     const btn = $("#btn-continue");
     if (!btn || btn.disabled) return; // segundo toque ignorado: um só avanço
@@ -1350,40 +1938,48 @@ async function onMonsterDefeated() {
     if (pb) { pb.disabled = false; pb.textContent = "⏸ Pausar"; }
     phraseEl.style.display = "block";
     input.style.display = "block";
-    if (last) return endGame();
-    r.monsterIdx++;
-    r.monsterHp = window.MONSTERS[r.monsterIdx].hp;
-    r.combo = 0;
-    r.killDamage = 0; r.killCrits = 0; r.killBiggestCombo = 0;
-    renderRpgPanel();
-    setPhrase(nextPhraseForMode()); // a nova frase só aparece agora
-    input.focus();
+    if (last) { state.rpgRun = null; return endGame(); }
+    startGame("rpg", { worldId: r.worldId, monsterIdx: r.monsterIdx + 1 });
   });
-  const pot = $("#btn-use-potion");
-  if (pot) pot.addEventListener("click", async () => {
-    if (pot.disabled) return;
-    pot.disabled = true; // evita duplo clique enquanto processa
-    try {
-      let healed = POTION_HEAL;
-      if (state.user) {
-        const res = await api("/api/hero/potion", "POST", { adventureId: r.adventureId });
-        healed = res.healed ?? POTION_HEAL;
-        state.hero.potions = res.potions;
-      } else {
-        const gh = loadGuestHero();
-        if (!gh.potions) throw new Error("Você não tem poções.");
-        gh.potions -= 1;
-        saveGuestHero(gh);
-        state.hero.potions = gh.potions;
-      }
-      r.heroHp = Math.min(maxHeroHp(), r.heroHp + healed);
-      // Atualiza TODOS os mostradores (recompensa, loja aberta, selos,
-      // lojas da Início/Configurações e resumo do herói) — não só a tela
-      // de recompensa: a loja aberta antes mostrava a poção antiga.
-      await refreshHeroDisplays();
-      showToast(`Poção usada! Vida: ${r.heroHp}/${maxHeroHp()}`);
-    } catch (e) { alert(e.message); await refreshHeroDisplays(); }
-  });
+  const bindPotion = (btnId, type) => {
+    const pot = $(btnId);
+    if (!pot) return;
+    pot.addEventListener("click", async () => {
+      if (pot.disabled) return;
+      pot.disabled = true; // evita duplo clique enquanto processa
+      try {
+        let healed = type === "grande" ? POTION_BIG_HEAL : POTION_HEAL;
+        if (state.user) {
+          const res = await api("/api/hero/potion", "POST", { type, adventureId: r.adventureId });
+          healed = res.healed ?? healed;
+          state.hero.potions = res.potions;
+          state.hero.bigPotions = res.bigPotions;
+        } else {
+          const gh = loadGuestHero();
+          if (type === "grande") {
+            if (!gh.bigPotions) throw new Error("Você não tem Poções Grandes.");
+            gh.bigPotions -= 1;
+            state.hero.bigPotions = gh.bigPotions;
+          } else {
+            if (!gh.potions) throw new Error("Você não tem poções.");
+            gh.potions -= 1;
+            state.hero.potions = gh.potions;
+          }
+          saveGuestHero(gh);
+        }
+        // Cada poção usada conta na conduta (decide o destino do jogador).
+        recordPotionConduct();
+        r.heroHp = Math.min(maxHeroHp(), r.heroHp + healed);
+        // Atualiza TODOS os mostradores (recompensa, loja aberta, selos,
+        // lojas da Início/Configurações e resumo do herói) — não só a tela
+        // de recompensa: a loja aberta antes mostrava a poção antiga.
+        await refreshHeroDisplays();
+        showToast(`Poção usada! Vida: ${r.heroHp}/${maxHeroHp()}`);
+      } catch (e) { alert(e.message); await refreshHeroDisplays(); }
+    });
+  };
+  bindPotion("#btn-use-potion", "normal");
+  bindPotion("#btn-use-potion-big", "grande");
   const shop = $("#btn-rpg-shop");
   if (shop) shop.addEventListener("click", () => {
     const box = $("#rpg-shop-inline");
@@ -1393,33 +1989,137 @@ async function onMonsterDefeated() {
     if (open) renderRpgShopInline();
   });
 }
+
+// ---------- Ondas Infinitas ----------
+// Monstros sem fim, um atrás do outro, cada onda mais forte: a vida cresce
+// 22% por onda e o dano sobe a cada 3 ondas. Não há economia de herói nas
+// ondas (o servidor só registra a melhor onda); a recompensa é o XP da
+// conta ao fim, registrado em /api/saveResult como modo "ondas".
+function waveMonster(wave) {
+  const base = [];
+  for (const w of window.RPG_WORLDS || []) for (const e of w.enemies) if (!e.boss) base.push(e);
+  const src = base[(wave - 1) % base.length] || { name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", model: "rato", lines: [] };
+  return {
+    id: "onda-" + wave, name: src.name, hp: Math.round(src.hp * (1 + 0.22 * (wave - 1))),
+    damage: src.damage + Math.floor((wave - 1) / 3), emoji: src.emoji, model: src.model,
+    lines: src.lines || [],
+  };
+}
+function initWaves() {
+  game.rpg = {
+    adventureId: newAdventureId(), waveMode: true, wave: 1,
+    monster: waveMonster(1), monsterHp: waveMonster(1).hp, heroHp: maxHeroHp(),
+    combo: 0, crits: 0, damageDealt: 0, biggestCombo: 0, monstersDefeated: 0,
+    waitingReward: false,
+    killDamage: 0, killCrits: 0, killBiggestCombo: 0, lastKill: null,
+    adventureXp: 0, adventureGold: 0, charDamage: [], charCrit: [],
+    speech: pick((waveMonster(1).lines && waveMonster(1).lines.length ? waveMonster(1).lines : ["Vou acabar com você!"])),
+    minLifeFrac: 1, battleCorrect: 0, battleErrors: 0, killErrors: 0,
+    doubleLeft: 0, shield: false, cooldowns: {},
+  };
+  renderRpgPanel();
+}
+async function onWaveDefeated() {
+  const r = game.rpg;
+  if (!r || r.waitingReward) return;
+  r.waitingReward = true;
+  game.paused = true;
+  freezeTimer();
+  playBattleSound("victory");
+  const wave = r.wave;
+  r.monstersDefeated++;
+  const modelEl = document.querySelector(".rpg-monster-model");
+  if (modelEl) { modelEl.classList.remove("idle", "hit", "lunge"); modelEl.classList.add("defeated"); }
+  // Registra a melhor onda (servidor para quem tem conta; local para convidado).
+  if (state.user) {
+    try {
+      const res = await api("/api/rpg/wave", "POST", { adventureId: r.adventureId, wave });
+      if (typeof res.bestWave === "number") state.bestWave = res.bestWave;
+      if (Array.isArray(res.newAchievements) && res.newAchievements.length) {
+        showToast(`🏆 Conquista desbloqueada: ${res.newAchievements.map((a) => a.name || a).join(", ")}`);
+      }
+    } catch { /* segue local */ }
+  }
+  saveGuestBestWave(wave);
+  if (!state.user) state.bestWave = loadGuestBestWave();
+  await new Promise((res) => setTimeout(res, 700));
+  if (!game.running || game.rpg !== r) return;
+  // Próxima onda: o herói continua com a vida que tem (+5 de fôlego).
+  r.wave++;
+  r.monster = waveMonster(r.wave);
+  r.monsterHp = r.monster.hp;
+  r.heroHp = Math.min(maxHeroHp(), r.heroHp + 5);
+  r.speech = pick((r.monster.lines && r.monster.lines.length ? r.monster.lines : ["Vou acabar com você!"]));
+  r.combo = 0; r.killDamage = 0; r.killCrits = 0; r.killBiggestCombo = 0;
+  r.minLifeFrac = 1; r.battleCorrect = 0; r.battleErrors = 0; r.killErrors = 0;
+  r.waitingReward = false;
+  game.paused = false;
+  game.startTime = Date.now();
+  showToast(`🌊 Onda ${wave} vencida! Próxima: onda ${r.wave}.`);
+  renderRpgPanel();
+  setPhrase(nextPhraseForMode());
+  input.focus();
+}
 // ---------- Loja do herói (compartilhada: Configurações, Início e recompensa) ----------
 function shopItemsHtml(h) {
   const shop = (h && h.shop) || SHOP_COSTS;
   const cost = (arr, lvl) => lvl >= 4 ? "MÁX" : arr[lvl] + " 🪙";
   const wl = h.weaponLevel || 0, al = h.armorLevel || 0;
   return `
-    <p>Seu ouro: <b class="shop-gold">${h.gold} 🪙</b> · Poções: <b>${h.potions}</b> · Arma: <b>nível ${wl}</b> · Armadura: <b>nível ${al}</b></p>
+    <p>Seu ouro: <b class="shop-gold">${h.gold} 🪙</b> · Poções: <b>${h.potions}</b> · Poções grandes: <b>${h.bigPotions || 0}</b> · Arma: <b>nível ${wl}</b> · Armadura: <b>nível ${al}</b></p>
     <div class="shop-item"><div><b>⚔️ Arma nível ${wl + 1}</b><div class="small muted">+3 de dano por letra · crítico mais forte (+0,5× por nível) · bônus maior ao completar frases (+5 por nível)</div></div><button class="btn small" data-buy="weapon" ${wl >= 4 || h.gold < (shop.weapon[wl] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.weapon, wl)}</button></div>
     <div class="shop-item"><div><b>🛡️ Armadura nível ${al + 1}</b><div class="small muted">Reduz o dano do contra-ataque do monstro em 1 por nível</div></div><button class="btn small" data-buy="armor" ${al >= 4 || h.gold < (shop.armor[al] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.armor, al)}</button></div>
-    <div class="shop-item"><div><b>🧪 Poção</b><div class="small muted">Recupera 30 de vida entre as lutas</div></div><button class="btn small" data-buy="potion" ${h.gold < shop.potion ? "disabled" : ""}>Comprar — ${shop.potion} 🪙</button></div>`;
+    <div class="shop-item"><div><b>🧪 Poção</b><div class="small muted">Recupera 30 de vida entre as lutas</div></div><button class="btn small" data-buy="potion" ${h.gold < shop.potion ? "disabled" : ""}>Comprar — ${shop.potion} 🪙</button></div>
+    <div class="shop-item"><div><b>🧪✨ Poção Grande</b><div class="small muted">Recupera 60 de vida entre as lutas</div></div><button class="btn small" data-buy="big_potion" ${h.gold < (shop.bigPotion ?? 55) ? "disabled" : ""}>Comprar — ${shop.bigPotion ?? 55} 🪙</button></div>
+    <div class="shop-inventory"></div>`;
+}
+// Inventário do herói (itens de saque): um por slot pode ficar equipado;
+// equipar outro do mesmo slot desequipa o atual. O item equipado fica marcado.
+function inventoryHtml() {
+  const items = getInventory();
+  if (!items.length) return `<p class="small muted" style="margin-top:12px">Inventário vazio — derrote monstros para ganhar itens de saque. Os chefes sempre deixam um item.</p>`;
+  const slotName = { arma: "Arma", armadura: "Armadura", amuleto: "Amuleto" };
+  const rows = items.map((it) => {
+    const rarity = (window.RPG_LOOT_RARITY || {})[it.rarity] || { label: it.rarity, color: "inherit" };
+    return `<div class="inv-item"><div><b style="color:${rarity.color}">${it.name}</b> <span class="small muted">(${rarity.label} · ${slotName[it.slot] || it.slot})</span><div class="small muted">${lootBonusText(it)}</div></div>${it.equipped ? `<span class="equipped-tag">✓ Equipado</span>` : `<button class="btn ghost small" data-equip="${it.id}">Equipar</button>`}</div>`;
+  }).join("");
+  return `<h3 style="margin-top:14px">🎒 Seu inventário</h3>${rows}`;
+}
+async function equipItem(itemId) {
+  if (state.user) {
+    try {
+      const res = await api("/api/hero/items/equip", "POST", { itemId });
+      if (res.bonuses) state.heroBonuses = res.bonuses;
+      const items = await api("/api/hero/items");
+      state.heroItems = items.items || [];
+      if (items.bonuses) state.heroBonuses = items.bonuses;
+      return;
+    } catch (e) { throw e; }
+  }
+  const items = loadGuestInventory();
+  const it = items.find((x) => x.id === itemId);
+  if (!it) throw new Error("Item não encontrado.");
+  for (const x of items) if (x.slot === it.slot) x.equipped = false;
+  it.equipped = true;
+  saveGuestInventory(items);
 }
 async function buyShopItem(item) {
   if (state.user) {
     const res = await api("/api/hero/buy", "POST", { item });
-    state.hero = Object.assign({}, state.hero, { gold: res.gold, weaponLevel: res.weaponLevel, armorLevel: res.armorLevel, potions: res.potions });
+    state.hero = Object.assign({}, state.hero, { gold: res.gold, weaponLevel: res.weaponLevel, armorLevel: res.armorLevel, potions: res.potions, bigPotions: res.bigPotions });
     return;
   }
   // Convidado: loja local, com os mesmos preços — sem chamada ao servidor.
   const h = loadGuestHero();
   const lvl = item === "weapon" ? h.weaponLevel : item === "armor" ? h.armorLevel : 0;
-  const cost = item === "potion" ? SHOP_COSTS.potion : SHOP_COSTS[item][lvl];
+  const cost = item === "potion" ? SHOP_COSTS.potion : item === "big_potion" ? SHOP_COSTS.bigPotion : SHOP_COSTS[item][lvl];
   if ((item === "weapon" && h.weaponLevel >= 4) || (item === "armor" && h.armorLevel >= 4)) throw new Error("Esse item já está no nível máximo.");
   if (h.gold < cost) throw new Error(`Você precisa de ${cost} de ouro.`);
   h.gold -= cost;
   if (item === "weapon") h.weaponLevel += 1;
   if (item === "armor") h.armorLevel += 1;
   if (item === "potion") h.potions += 1;
+  if (item === "big_potion") h.bigPotions = (h.bigPotions || 0) + 1;
   saveGuestHero(h);
   state.hero = Object.assign({}, state.hero, h);
 }
@@ -1434,13 +2134,28 @@ function bindShopButtons(container) {
       showToast("Compra realizada!");
     } catch (e) { alert(e.message); b.disabled = false; }
   }));
+  container.querySelectorAll("[data-equip]").forEach((b) => b.addEventListener("click", async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      await equipItem(b.dataset.equip);
+      await refreshHeroDisplays();
+      showToast("Item equipado!");
+    } catch (e) { alert(e.message); b.disabled = false; }
+  }));
+  const inv = container.querySelector(".shop-inventory");
+  if (inv) { inv.innerHTML = inventoryHtml(); bindShopButtons(inv); }
 }
 async function renderHomeShop() {
   const el = $("#home-shop");
   if (!el) return;
   let h = null;
   if (state.user) {
-    try { h = state.hero = await api("/api/hero"); }
+    try {
+      h = state.hero = await api("/api/hero");
+      if (h.bonuses) state.heroBonuses = h.bonuses;
+      await ensureHeroItems();
+    }
     catch { el.innerHTML = "<p class='muted'>Não foi possível carregar a loja agora.</p>"; return; }
   } else {
     h = Object.assign({}, loadGuestHero(), { shop: SHOP_COSTS });
@@ -1453,7 +2168,14 @@ async function renderHomeShop() {
 async function renderRpgShopInline() {
   const box = $("#rpg-shop-inline");
   if (!box) return;
-  if (state.user) { try { state.hero = await api("/api/hero"); } catch { /* usa o estado atual */ } }
+  if (state.user) {
+    try {
+      const h2 = await api("/api/hero");
+      state.hero = h2;
+      if (h2.bonuses) state.heroBonuses = h2.bonuses;
+      await ensureHeroItems();
+    } catch { /* usa o estado atual */ }
+  }
   const h = state.hero || Object.assign({}, loadGuestHero(), { shop: SHOP_COSTS });
   box.innerHTML = `
     <div class="card" style="text-align:left">
@@ -1470,7 +2192,7 @@ async function endGame() {
   const seconds = nowElapsed() / 1000;
   const ppm = currentPpm();
   const acc = accuracy();
-  const rpgWon = game.mode === "rpg" && game.rpg && game.rpg.monstersDefeated >= 3;
+  const rpgWon = game.mode === "rpg" && game.rpg && game.rpg.monsterIdx === game.rpg.enemies.length - 1 && game.rpg.heroHp > 0;
   // Derrota no RPG: 0 estrelas e 0 XP da partida.
   const stars = game.mode === "rpg" && !rpgWon ? 0
     : acc >= 95 && ppm >= 50 ? 3 : acc >= 85 && ppm >= 30 ? 2 : 1;
@@ -1478,7 +2200,8 @@ async function endGame() {
     mode: game.mode, ppm, accuracy: acc, seconds,
     correct: game.correct, errors: game.errors, errorKeys: game.errorKeys,
     adventureId: game.mode === "rpg" && game.rpg ? game.rpg.adventureId : undefined,
-    rpg: game.mode === "rpg" ? { monstersDefeated: game.rpg ? game.rpg.monstersDefeated : 0, won: rpgWon } : undefined,
+    rpg: game.mode === "rpg" ? { monstersDefeated: game.rpg ? game.rpg.monstersDefeated : 0, won: rpgWon, worldId: game.rpg ? game.rpg.worldId : undefined } : undefined,
+    wave: game.mode === "ondas" && game.rpg ? game.rpg.wave : undefined,
   };
   // Aventura RPG: a tela final aparece NA HORA, sem esperar a rede. Antes,
   // o botão "Ver resultado final" parecia não responder no primeiro toque
@@ -1490,9 +2213,14 @@ async function endGame() {
     // derrota, quando 1 ou 2 monstros já caíram (o XP deles continua com
     // o herói). Nunca uma fórmula recalculada aqui.
     const heroXp = game.rpg ? game.rpg.adventureXp : 0;
-    showRpgEnd({ ppm, acc, seconds, stars, xp: heroXp, won: rpgWon, accountXp: state.user ? null : undefined });
+    // XP da conta (P2a): o convidado também ganha e vê — guardado no
+    // aparelho e transferido via resultados ao criar a conta.
+    const accountXp = state.user ? null : 10 + Math.round(ppm / 2) + stars * 5;
+    if (rpgWon && game.rpg) completeWorldLocal(game.rpg.worldId);
+    state.rpgRun = null;
+    showRpgEnd({ ppm, acc, seconds, stars, xp: heroXp, won: rpgWon, accountXp, worldId: game.rpg ? game.rpg.worldId : null, ending: game.rpg ? game.rpg.ending : null });
     renderHome();
-    saveRpgResultInBackground(payload);
+    saveRpgResultInBackground(payload, accountXp);
     return;
   }
   let saved = null;
@@ -1512,10 +2240,13 @@ async function endGame() {
     if (game.mode === "diario") localStorage.setItem("md_daily_done", new Date().toISOString().slice(0, 10));
   }
   // XP da conta: o que /api/saveResult creditou pela partida — ou, sem
-  // conta, uma estimativa local (não é salva em lugar nenhum).
+  // conta, uma estimativa local, que também é SOMADA ao total do convidado
+  // (P2a: o convidado vê e guarda seu XP da conta; ao criar a conta, os
+  // resultados transferidos creditam o mesmo XP no servidor).
   let xp;
   if (!state.user && game.mode === "diario") xp = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10;
   else xp = saved ? saved.xpEarned : 10 + Math.round(ppm / 2) + stars * 5;
+  if (!state.user) addGuestAccountXp(xp);
   $("#res-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   renderStarCriteria($("#res-stars-criteria"), stars, acc, ppm, true);
   const resSub = $("#res-subtitle");
@@ -1547,11 +2278,24 @@ async function endGame() {
 // final já está visível. Atualiza só a linha "XP da conta" (e o nível do
 // herói, por segurança) — nada mais na tela muda. Sem este atraso, o botão
 // "Ver resultado final" parecia não responder no primeiro toque.
-async function saveRpgResultInBackground(payload) {
+async function saveRpgResultInBackground(payload, accountXp) {
   if (state.user) {
     try {
       const saved = await api("/api/saveResult", "POST", payload);
       state.progress = await api("/api/progress");
+      if (state.progress) {
+        if (state.progress.rpgDestiny) state.rpgDestiny = state.progress.rpgDestiny;
+        if (state.progress.rpgFinalBoss) state.rpgFinalBoss = state.progress.rpgFinalBoss;
+        if (state.progress.rpgWorlds) {
+          for (const id of WORLD_ORDER) {
+            if (state.progress.rpgWorlds[id]) {
+              state.rpgWorlds[id].unlocked = !!state.progress.rpgWorlds[id].unlocked;
+              state.rpgWorlds[id].completed = !!state.progress.rpgWorlds[id].completed;
+              if (state.rpgWorlds[id].completed) state.rpgWorlds[id].progress = 4;
+            }
+          }
+        }
+      }
       try { state.hero = await api("/api/hero"); } catch { /* segue */ }
       updateRpgEndAccountXp(saved ? saved.xpEarned : 0);
       const hl = $("#rpg-end-hero-level");
@@ -1562,28 +2306,51 @@ async function saveRpgResultInBackground(payload) {
     }
     return;
   }
-  // Convidado: o mesmo registro local de antes, sem XP da conta.
+  // Convidado: o mesmo registro local de antes, mais o XP da conta (P2a).
   const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
   guest.push(payload);
   localStorage.setItem("md_guest_results", JSON.stringify(guest.slice(-100)));
   const keys = JSON.parse(localStorage.getItem("md_guest_keys") || "{}");
   for (const [k, v] of Object.entries(game.errorKeys)) keys[k] = (keys[k] || 0) + v;
   localStorage.setItem("md_guest_keys", JSON.stringify(keys));
+  if (typeof accountXp === "number") {
+    addGuestAccountXp(accountXp);
+    updateRpgEndAccountXp(accountXp);
+  }
 }
 
-// Tela final própria da Aventura RPG (F5): vitória e derrota distintas.
+// Tela final própria da Aventura RPG: vitória e derrota distintas.
 // Mostra as DUAS progressões com nomes distintos: "XP do herói" (o que a
-// aventura creditou por monstro: 45+60+75 = +180, herói Nível 2) e
-// "XP da conta" (o que a partida valeu na conta: +95, conta Nível 1).
-// accountXp: null = salvando… · número = confirmado · undefined = convidado.
-function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp }) {
+// jornada creditou por monstro) e "XP da conta" (o que a partida valeu na
+// conta — SEMPRE visível agora, inclusive para convidados, P2a).
+// accountXp: null = salvando… · número = confirmado.
+// No mundo 3, a vitória mostra o final da história conforme o destino
+// (verdadeiro ou sobrevivente).
+function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp, worldId, ending }) {
   const r = game.rpg;
   const defeated = r ? r.monstersDefeated : 0;
+  const world = worldId ? worldById(worldId) : null;
+  const worldName = world ? world.name : "Aventura RPG";
   $("#rpg-end-art").textContent = won ? "🏆" : "💀";
-  $("#rpg-end-title").textContent = won ? "Vitória! Você derrotou os 3 monstros!" : "Derrota — o monstro venceu desta vez";
+  $("#rpg-end-title").textContent = won
+    ? (worldId === "castelo" ? "👑 Campanha completa! O reino está livre!" : `Vitória! Mundo ${worldName} concluído!`)
+    : "Derrota — o monstro venceu desta vez";
   $("#rpg-end-sub").textContent = won
-    ? "A aventura está completa. Seu herói fica com o ouro e o XP conquistados em cada batalha."
-    : `Você derrotou ${defeated} de 3 monstros.${defeated > 0 ? " O ouro e o XP das batalhas vencidas continuam com o seu herói." : " Treine um pouco mais e tente de novo!"}`;
+    ? (worldId === "castelo"
+      ? "Você derrotou o dragão e completou os três mundos. Seu herói fica com o ouro e o XP conquistados em cada batalha."
+      : `Você venceu todos os monstros de ${worldName}. Seu herói fica com o ouro e o XP conquistados em cada batalha.`)
+    : `Você derrotou ${defeated} de 4 monstros.${defeated > 0 ? " O ouro e o XP das batalhas vencidas continuam com o seu herói." : " Treine um pouco mais e tente de novo!"}`;
+  const endEl = $("#rpg-end-ending");
+  if (endEl) {
+    if (won && worldId === "castelo" && ending && window.RPG_ENDINGS && window.RPG_ENDINGS[ending]) {
+      const e = window.RPG_ENDINGS[ending];
+      endEl.innerHTML = `<b>${e.title}</b><br>${e.text}`;
+      endEl.style.display = "";
+    } else {
+      endEl.textContent = "";
+      endEl.style.display = "none";
+    }
+  }
   $("#rpg-end-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   renderStarCriteria($("#rpg-end-stars-criteria"), stars, acc, ppm, won);
   $("#rpg-end-damage").textContent = r ? r.damageDealt : 0;
@@ -1594,7 +2361,7 @@ function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp }) {
   $("#rpg-end-time").textContent = seconds.toFixed(1) + "s";
   $("#rpg-end-xp").textContent = "+" + xp;
   $("#rpg-end-gold").textContent = (r ? r.adventureGold : 0) + " 🪙";
-  $("#rpg-end-defeated").textContent = defeated + "/3";
+  $("#rpg-end-defeated").textContent = defeated + "/4";
   const hero = state.hero || { heroLevel: 1 };
   $("#rpg-end-hero-level").textContent = hero.heroLevel ?? 1;
   updateRpgEndAccountXp(accountXp);
@@ -1602,15 +2369,15 @@ function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp }) {
 }
 
 // Linha "XP da conta" da tela final do RPG: "…" enquanto salva, o valor
-// quando confirma, escondida para convidado (que não tem XP da conta).
+// quando confirma. Sempre visível — o convidado também ganha XP da conta
+// (guardado no aparelho e transferido ao criar a conta).
 function updateRpgEndAccountXp(accountXp) {
   const stat = $("#rpg-end-account-xp-stat");
   const val = $("#rpg-end-account-xp");
   const note = $("#rpg-end-save-note");
   if (!stat || !val) return;
-  if (accountXp === undefined) { stat.style.display = "none"; if (note) note.textContent = ""; return; }
   stat.style.display = "";
-  if (accountXp === null) {
+  if (accountXp === null || accountXp === undefined) {
     val.textContent = "…";
     if (note) note.textContent = "Salvando o resultado na sua conta…";
     return;
@@ -1640,17 +2407,24 @@ async function renderProgress() {
   const stats = $("#progress-stats");
   const lead = $("#progress-lead");
   let p = state.progress;
-  if (state.user && !p) { try { p = state.progress = await api("/api/progress"); } catch { /* */ } }
+  if (state.user) {
+    // Progresso sempre fresco ao abrir a tela: a melhor onda, o ouro e o
+    // XP podem ter mudado desde a última leitura (ondas, recompensas).
+    try { p = state.progress = await api("/api/progress"); } catch { /* mantém o cache */ }
+  }
   if (!p) {
     lead.textContent = "Você está jogando como convidado. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.";
     const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
     const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
-    stats.innerHTML = `<div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div>`;
+    const ga = loadGuestAccount();
+    const bw = getBestWave();
+    stats.innerHTML = `<div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div><div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div>${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}`;
     $("#records").innerHTML = recordRowsHtml(computeGuestRecords());
     $("#error-keys").innerHTML = renderErrorBars(JSON.parse(localStorage.getItem("md_guest_keys") || "{}"));
     $("#achievements").innerHTML = "<p class='muted'>Crie uma conta para desbloquear conquistas.</p>";
     drawChart(guest.map((r) => ({ ppm: r.ppm })));
     renderHeroSummary();
+    renderHeroInventory();
     return;
   }
   lead.textContent = `Nível da conta ${p.level} · ${p.xp} XP da conta · sequência de ${p.streakDays} ${p.streakDays === 1 ? "dia" : "dias"}.`;
@@ -1660,13 +2434,15 @@ async function renderProgress() {
     <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
     <div class="stat"><b>${p.bestPpm}</b><span>Melhor PPM</span></div>
     <div class="stat"><b>${p.streakDays} 🔥</b><span>Dias seguidos</span></div>
-    <div class="stat"><b>${p.gold} 🪙</b><span>Ouro</span></div>`;
+    <div class="stat"><b>${p.gold} 🪙</b><span>Ouro</span></div>
+    ${typeof p.rpgBestWave === "number" && p.rpgBestWave > 0 ? `<div class="stat"><b>${p.rpgBestWave} 🌊</b><span>Melhor onda</span></div>` : ""}`;
   $("#records").innerHTML = recordRowsHtml(p.records || {});
   $("#error-keys").innerHTML = renderErrorBars(p.errorKeys);
   $("#achievements").innerHTML = p.allAchievements.map((a) =>
     `<div class="ach ${a.unlocked ? "unlocked" : "locked"}"><span class="ico">${ACH_ICONS[a.id] || "🏆"}</span><div><b>${a.name}</b><div class="small muted">${a.unlocked ? "Desbloqueada" : "Bloqueada"}</div></div></div>`).join("");
   drawChart(p.history || []);
   renderHeroSummary(p);
+  renderHeroInventory();
 }
 async function renderHeroSummary(p) {
   const el = $("#hero-summary");
@@ -1681,11 +2457,12 @@ async function renderHeroSummary(p) {
     <div class="stat"><b>${gh.armorLevel}</b><span>Armadura</span></div>
     <div class="stat"><b>${gh.gold} 🪙</b><span>Ouro</span></div>
     <div class="stat"><b>${gh.potions} 🧪</b><span>Poções</span></div>
+    <div class="stat"><b>${gh.bigPotions || 0} 🧪✨</b><span>Poções grandes</span></div>
   </div><p class="small muted">Herói de convidado, salvo neste aparelho. Crie uma conta para sincronizá-lo — e use a Loja do herói na tela inicial.</p>`;
     return;
   }
   let h = (p && p.hero) || null;
-  if (!h && p && p.heroLevel !== undefined) h = { heroLevel: p.heroLevel, heroXp: p.heroXp, weaponLevel: p.weaponLevel, armorLevel: p.armorLevel, gold: p.gold, potions: p.potions };
+  if (!h && p && p.heroLevel !== undefined) h = { heroLevel: p.heroLevel, heroXp: p.heroXp, weaponLevel: p.weaponLevel, armorLevel: p.armorLevel, gold: p.gold, potions: p.potions, bigPotions: p.bigPotions };
   if (!h) h = state.hero;
   if (!h) { try { h = state.hero = await api("/api/hero"); } catch { h = null; } }
   if (!h) { el.innerHTML = "<p class='muted'>Não foi possível carregar os dados do herói agora.</p>"; return; }
@@ -1696,7 +2473,22 @@ async function renderHeroSummary(p) {
     <div class="stat"><b>${h.armorLevel ?? 0}</b><span>Armadura</span></div>
     <div class="stat"><b>${h.gold ?? 0} 🪙</b><span>Ouro</span></div>
     <div class="stat"><b>${h.potions ?? 0} 🧪</b><span>Poções</span></div>
+    <div class="stat"><b>${h.bigPotions ?? 0} 🧪✨</b><span>Poções grandes</span></div>
   </div>`;
+}
+// Inventário do herói no Progresso (mesma lista da loja, com equipar).
+async function renderHeroInventory() {
+  const el = $("#hero-inventory");
+  if (!el) return;
+  if (state.user && state.heroItems === null) {
+    try {
+      const res = await api("/api/hero/items");
+      state.heroItems = res.items || [];
+      if (res.bonuses) state.heroBonuses = res.bonuses;
+    } catch { state.heroItems = []; }
+  }
+  el.innerHTML = inventoryHtml();
+  bindShopButtons(el);
 }
 function renderErrorBars(keys) {
   const entries = Object.entries(keys).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -1828,7 +2620,11 @@ async function renderShop() {
   if (!el) return;
   let h = null;
   if (state.user) {
-    try { h = state.hero = await api("/api/hero"); }
+    try {
+      h = state.hero = await api("/api/hero");
+      if (h.bonuses) state.heroBonuses = h.bonuses;
+      await ensureHeroItems();
+    }
     catch { el.innerHTML = "<p class='muted'>Não foi possível carregar a loja agora.</p>"; return; }
   } else {
     // Convidado: loja local, com os mesmos preços (F7).

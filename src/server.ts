@@ -41,6 +41,10 @@ const ACHIEVEMENTS: Record<string, string> = {
   "desafio-cumprido": "Desafio Cumprido",
   "heroi-aventura": "Herói da Aventura",
   "cacador-monstros": "Caçador de Monstros",
+  boss_slayer: "Matador de Chefes",
+  flawless_world: "Mundo Impecável",
+  wave_10: "Onda 10",
+  epic_loot: "Tesouro Épico",
 };
 
 function hashPassword(password: string, salt: string): string {
@@ -81,10 +85,162 @@ class ApiError extends Error {
 
 // ---------- economia do RPG (contrato compartilhado com o cliente) ----------
 
-const RPG_MONSTERS = ["Rato da Caverna", "Goblin Trapaceiro", "Dragão das Sombras"];
-const RPG_GOLD_PER_KILL = 40;
-const RPG_XP_PER_KILL = (killIndex: number) => 30 + killIndex * 15; // 45/60/75
-const RPG_DAILY_GOLD_CAP = 360;
+// Mundos do RPG 2.0. Cada mundo tem 4 monstros (killIndex 1..4); o índice 4
+// é o chefe. Os nomes e as recompensas são o contrato com o cliente — não
+// mude sem combinar com o frontend. O chefe do castelo (índice 4) é a
+// exceção: sua identidade depende do destino do jogador (ver finalBossFor).
+const RPG_WORLDS: Record<string, { id: string; name: string; monsters: (string | null)[]; gold: number[]; xp: number[] }> = {
+  caverna: {
+    id: "caverna", name: "Caverna Sombria",
+    monsters: ["Rato da Caverna", "Morcego Sombrio", "Aranha Gigante", "Rei Rato"],
+    gold: [40, 40, 40, 80],
+    xp: [45, 60, 75, 120],
+  },
+  floresta: {
+    id: "floresta", name: "Floresta Encantada",
+    monsters: ["Goblin Trapaceiro", "Lobo Cinzento", "Fada Sombria", "Ent Ancião"],
+    gold: [50, 50, 50, 100],
+    xp: [60, 75, 90, 150],
+  },
+  castelo: {
+    id: "castelo", name: "Castelo do Dragão",
+    monsters: ["Cavaleiro Caído", "Gárgula de Pedra", "Mago Negro", null],
+    gold: [60, 60, 60, 0],
+    xp: [75, 90, 105, 0],
+  },
+};
+type WorldId = keyof typeof RPG_WORLDS;
+const WORLD_ORDER: WorldId[] = ["caverna", "floresta", "castelo"];
+// Teto diário de ouro de RPG por usuário: 720 (era 360; aumentado no RPG 2.0).
+const RPG_DAILY_GOLD_CAP = 720;
+
+// ---------- destino do jogador (a conduta decide o chefe final) ----------
+
+// Conduta agregada por usuário (tabela rpg_conduct). heroicBattles: batalhas
+// vencidas com a vida do herói nunca abaixo da metade (minLife >= 0.5).
+// A precisão geral é a média SIMPLES por batalha (acc_sum / acc_count),
+// pois o cliente não envia a contagem de letras de cada batalha.
+interface Conduct {
+  heroicBattles: number;
+  totalBattles: number;
+  potionsUsed: number;
+  accSum: number;
+  accCount: number;
+}
+
+async function getConduct(userId: number, d: AsyncDb = db): Promise<Conduct> {
+  await d.run("INSERT INTO rpg_conduct (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", [userId]);
+  const row = await d.get<Row>("SELECT * FROM rpg_conduct WHERE user_id = ?", [userId]);
+  return {
+    heroicBattles: Number(row?.heroic_battles ?? 0),
+    totalBattles: Number(row?.total_battles ?? 0),
+    potionsUsed: Number(row?.potions_used ?? 0),
+    accSum: Number(row?.acc_sum ?? 0),
+    accCount: Number(row?.acc_count ?? 0),
+  };
+}
+
+function conductAccuracy(c: Conduct): number {
+  return c.accCount > 0 ? c.accSum / c.accCount : 0;
+}
+
+// Regra do destino: caminho 'heroi' quando ao menos 70% das batalhas foram
+// heroicas E a precisão média é >= 90%. Qualquer outro caso é
+// 'sobrevivente'. Sem batalhas registradas, o caminho começa 'sobrevivente'.
+function destinyFor(c: Conduct): "heroi" | "sobrevivente" {
+  if (c.totalBattles > 0 && c.heroicBattles / c.totalBattles >= 0.7 && conductAccuracy(c) >= 90) {
+    return "heroi";
+  }
+  return "sobrevivente";
+}
+
+// Chefe final do mundo 3 (castelo), conforme o destino atual do jogador.
+// 'heroi' enfrenta o Dragão das Sombras (final verdadeiro); 'sobrevivente'
+// enfrenta o Dragão Enfraquecido. O servidor valida o nome do monstro
+// enviado pelo cliente contra este chefe — pedir a recompensa do chefe
+// verdadeiro sem ter o caminho 'heroi' é rejeitado com 400.
+function finalBossFor(path: "heroi" | "sobrevivente") {
+  return path === "heroi"
+    ? { id: "dragao-sombras", name: "Dragão das Sombras", hp: 1000, gold: 150, xp: 220, ending: "verdadeiro" }
+    : { id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 650, gold: 80, xp: 120, ending: "sobrevivente" };
+}
+
+// ---------- loot (itens de batalha) ----------
+
+// Nomes de loot por slot e raridade (pt-BR). O bônus por raridade é fixo:
+// arma = +dano por letra; armadura = % de redução do contra-ataque;
+// amuleto = +vida máxima. O total por slot é limitado em equippedBonuses
+// (arma +6, armadura 40%, amuleto +20 de vida).
+const LOOT_NAMES: Record<string, Record<string, string[]>> = {
+  arma: {
+    Comum: ["Espada Enferrujada", "Adaga Cega", "Machado Velho"],
+    Raro: ["Lâmina da Floresta", "Espada do Cavaleiro", "Arco Élfico"],
+    Épico: ["Presa do Dragão", "Lâmina Ancestral", "Espada do Rei Rato"],
+  },
+  armadura: {
+    Comum: ["Armadura de Couro", "Escudo Rachado", "Elmo Amassado"],
+    Raro: ["Armadura de Escamas", "Escudo da Floresta", "Elmo do Guardião"],
+    Épico: ["Armadura do Dragão", "Manto do Ent", "Escudo Ancestral"],
+  },
+  amuleto: {
+    Comum: ["Amuleto de Pedra", "Pingente Simples", "Colar de Dente"],
+    Raro: ["Amuleto da Lua", "Pingente Encantado", "Colar da Fada"],
+    Épico: ["Coração do Dragão", "Amuleto Ancestral", "Olho do Dragão"],
+  },
+};
+const LOOT_BONUS: Record<string, Record<string, number>> = {
+  arma: { Comum: 1, Raro: 3, Épico: 6 },
+  armadura: { Comum: 10, Raro: 25, Épico: 40 },
+  amuleto: { Comum: 5, Raro: 10, Épico: 20 },
+};
+
+interface LootItem {
+  id: string;
+  name: string;
+  rarity: string;
+  slot: string;
+  bonus: number;
+}
+
+// Sorteio de loot por abate: monstro normal tem 12% de chance de dropar
+// (Comum 70% / Raro 25% / Épico 5%); o chefe SEMPRE dropa
+// (Raro 70% / Épico 30%).
+function rollLoot(isBoss: boolean): LootItem | null {
+  if (!isBoss && Math.random() >= 0.12) return null;
+  const r = Math.random();
+  const rarity = isBoss
+    ? (r < 0.7 ? "Raro" : "Épico")
+    : (r < 0.7 ? "Comum" : r < 0.95 ? "Raro" : "Épico");
+  const slots = ["arma", "armadura", "amuleto"];
+  const slot = slots[Math.floor(Math.random() * slots.length)];
+  const names = LOOT_NAMES[slot][rarity];
+  const name = names[Math.floor(Math.random() * names.length)];
+  return {
+    id: crypto.randomBytes(8).toString("hex"),
+    name,
+    rarity,
+    slot,
+    bonus: LOOT_BONUS[slot][rarity],
+  };
+}
+
+// Bônus dos itens equipados (um por slot), já com os tetos por slot.
+async function equippedBonuses(userId: number, d: AsyncDb = db) {
+  const rows = await d.all<Row>("SELECT slot, bonus FROM hero_items WHERE user_id = ? AND equipped = 1", [userId]);
+  let weaponDamage = 0;
+  let armorReduction = 0;
+  let maxLifeBonus = 0;
+  for (const row of rows) {
+    if (row.slot === "arma") weaponDamage += Number(row.bonus);
+    else if (row.slot === "armadura") armorReduction += Number(row.bonus);
+    else if (row.slot === "amuleto") maxLifeBonus += Number(row.bonus);
+  }
+  return {
+    weaponDamage: Math.min(6, weaponDamage),
+    armorReductionPct: Math.min(40, armorReduction),
+    maxLifeBonus: Math.min(20, maxLifeBonus),
+  };
+}
 
 // ISO no horário local do servidor, para o created_at usado no teto diário
 // combinar com o "dia" do resto do app (todayStr, também local).
@@ -141,6 +297,7 @@ async function getProgress(userId: number, d: AsyncDb = db) {
     achievements: JSON.parse(String(p.achievements || "[]")) as string[],
     gold: Number(p.gold),
     potions: Number(p.potions),
+    bigPotions: Number(p.big_potions ?? 0),
     weaponLevel: Number(p.weapon_level),
     armorLevel: Number(p.armor_level),
     heroLevel: Number(p.hero_level),
@@ -154,12 +311,12 @@ async function saveProgress(userId: number, p: Progress, d: AsyncDb = db) {
   await d.run(
     `UPDATE progress SET xp=?, level=?, matches=?, streak_days=?, last_play_date=?,
      best_ppm=?, total_correct=?, total_errors=?, error_keys=?, achievements=?,
-     gold=?, potions=?, weapon_level=?, armor_level=?, hero_level=?, hero_xp=?,
+     gold=?, potions=?, big_potions=?, weapon_level=?, armor_level=?, hero_level=?, hero_xp=?,
      updated_at=? WHERE user_id=?`,
     [
       p.xp, p.level, p.matches, p.streakDays, p.lastPlayDate, p.bestPpm,
       p.totalCorrect, p.totalErrors, JSON.stringify(p.errorKeys),
-      JSON.stringify(p.achievements), p.gold, p.potions, p.weaponLevel,
+      JSON.stringify(p.achievements), p.gold, p.potions, p.bigPotions, p.weaponLevel,
       p.armorLevel, p.heroLevel, p.heroXp, new Date().toISOString(), userId,
     ],
   );
@@ -173,11 +330,11 @@ async function applyResult(
 ): Promise<{ progress: Progress; xpEarned: number; stars: number; newAchievements: string[]; rpgKills: number; rpgWon: boolean }> {
   const p = await getProgress(userId, d);
   // RPG: valida e limita ANTES de qualquer conta — um valor forjado ou
-  // negativo nunca chega à economia. Vitória só existe com os 3 monstros.
+  // negativo nunca chega à economia. Vitória só existe com os 4 monstros.
   const rpgKills = r.mode === "rpg"
-    ? Math.max(0, Math.min(3, Math.round(Number(r.rpg?.monstersDefeated) || 0)))
+    ? Math.max(0, Math.min(4, Math.round(Number(r.rpg?.monstersDefeated) || 0)))
     : 0;
-  const rpgWon = r.mode === "rpg" && rpgKills === 3 && r.rpg?.won === true;
+  const rpgWon = r.mode === "rpg" && rpgKills === 4 && r.rpg?.won === true;
   let stars = starsFor(r.ppm, r.accuracy);
   let xpEarned = 10 + Math.round(r.ppm / 2) + stars * 5;
   if (r.mode === "diario") xpEarned = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10; // prêmio diário: 30–60 XP com 2+ estrelas; senão 10 XP de participação
@@ -348,6 +505,10 @@ app.delete("/api/account", auth, async (req: AuthedRequest, res) => {
   await db.run("DELETE FROM daily_results WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM rpg_adventures WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM rpg_rewards WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM rpg_worlds WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM rpg_waves WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM rpg_conduct WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM hero_items WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM progress WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM settings WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM presence WHERE user_id = ?", [userId]);
@@ -377,10 +538,39 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
     [req.userId],
   );
   const settings = await db.get<Row>("SELECT * FROM settings WHERE user_id = ?", [req.userId]);
+  // RPG 2.0: mundos concluídos, melhor onda, conduta/destino e chefe final.
+  const worldsRows = await db.all<Row>(
+    "SELECT world_id FROM rpg_worlds WHERE user_id = ? AND completed = 1",
+    [req.userId],
+  );
+  const completedWorlds = new Set(worldsRows.map((r) => String(r.world_id)));
+  const rpgWorlds: Record<string, { unlocked: boolean; completed: boolean }> = {};
+  WORLD_ORDER.forEach((w, i) => {
+    rpgWorlds[w] = {
+      unlocked: i === 0 || completedWorlds.has(WORLD_ORDER[i - 1]),
+      completed: completedWorlds.has(w),
+    };
+  });
+  const bestWaveRow = await db.get<Row>(
+    "SELECT COALESCE(MAX(best_wave), 0) AS best FROM rpg_waves WHERE user_id = ?",
+    [req.userId],
+  );
+  const conduct = await getConduct(req.userId as number);
+  const destinyPath = destinyFor(conduct);
   res.json({
     ...p,
     rpgWins: Number(rpgStats?.wins ?? 0),
     rpgBestKills: Number(rpgStats?.best_kills ?? 0),
+    rpgBestWave: Number(bestWaveRow?.best ?? 0),
+    rpgWorlds,
+    rpgDestiny: {
+      path: destinyPath,
+      heroicBattles: conduct.heroicBattles,
+      totalBattles: conduct.totalBattles,
+      potionsUsed: conduct.potionsUsed,
+      accuracy: conductAccuracy(conduct),
+    },
+    rpgFinalBoss: finalBossFor(destinyPath),
     achievements: p.achievements.map((id) => ({ id, name: ACHIEVEMENTS[id] ?? id })),
     allAchievements: Object.entries(ACHIEVEMENTS).map(([id, name]) => ({ id, name, unlocked: p.achievements.includes(id) })),
     records,
@@ -527,6 +717,7 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
     const p = await getProgress(userId);
     p.gold += Math.max(0, Math.round(Number(h.gold) || 0));
     p.potions += Math.max(0, Math.round(Number(h.potions) || 0));
+    p.bigPotions += Math.max(0, Math.round(Number(h.bigPotions) || 0));
     p.weaponLevel = Math.max(p.weaponLevel, Math.max(0, Math.min(4, Math.round(Number(h.weaponLevel) || 0))));
     p.armorLevel = Math.max(p.armorLevel, Math.max(0, Math.min(4, Math.round(Number(h.armorLevel) || 0))));
     p.heroXp += Math.max(0, Math.round(Number(h.heroXp) || 0));
@@ -536,6 +727,79 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
       p.heroLevel += 1;
     }
     await saveProgress(userId, p);
+  }
+  // RPG 2.0 do convidado: mundos concluídos, melhor onda, itens de loot e
+  // conduta (caminho do destino). Tudo soma sem duplicar: mundos e itens
+  // usam ON CONFLICT DO NOTHING, a onda fica com o maior valor e a conduta
+  // soma aos contadores da conta.
+  const guestWorlds = req.body?.worlds;
+  const worldList: string[] = Array.isArray(guestWorlds)
+    ? guestWorlds.filter((w): w is string => typeof w === "string")
+    : (guestWorlds && typeof guestWorlds === "object"
+        ? Object.entries(guestWorlds).filter(([, done]) => done === true).map(([w]) => w)
+        : []);
+  for (const w of worldList) {
+    if (!RPG_WORLDS[w]) continue;
+    await db.run(
+      "INSERT INTO rpg_worlds (user_id, world_id, completed, completed_at) VALUES (?, ?, 1, ?) " +
+        "ON CONFLICT (user_id, world_id) DO UPDATE SET completed = 1",
+      [userId, w, nowLocalIso()],
+    );
+  }
+  const bestWave = Math.max(0, Math.min(999, Math.round(Number(req.body?.bestWave) || 0)));
+  if (bestWave > 0) {
+    const cur = await db.get<{ best_wave: number }>(
+      "SELECT best_wave FROM rpg_waves WHERE user_id = ? AND adventure_id = 'guest-claim'",
+      [userId],
+    );
+    if (cur) {
+      await db.run(
+        "UPDATE rpg_waves SET best_wave = ? WHERE user_id = ? AND adventure_id = 'guest-claim'",
+        [Math.max(Number(cur.best_wave), bestWave), userId],
+      );
+    } else {
+      await db.run(
+        "INSERT INTO rpg_waves (user_id, adventure_id, best_wave) VALUES (?, 'guest-claim', ?)",
+        [userId, bestWave],
+      );
+    }
+  }
+  const guestItems = Array.isArray(req.body?.items) ? req.body.items : [];
+  for (const it of guestItems.slice(0, 200)) {
+    if (!it || typeof it !== "object") continue;
+    const itemId = typeof it.id === "string" ? it.id : "";
+    const slot = it.slot === "arma" || it.slot === "armadura" || it.slot === "amuleto" ? it.slot : null;
+    const rarity = it.rarity === "Comum" || it.rarity === "Raro" || it.rarity === "Épico" ? it.rarity : null;
+    if (!/^[A-Za-z0-9-]{4,64}$/.test(itemId) || !slot || !rarity || typeof it.name !== "string") continue;
+    const bonus = Math.max(0, Math.min(40, Math.round(Number(it.bonus) || 0)));
+    await db.run(
+      "INSERT INTO hero_items (item_id, user_id, name, rarity, slot, bonus, equipped, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?) " +
+        "ON CONFLICT (user_id, item_id) DO NOTHING",
+      [itemId, userId, it.name.slice(0, 60), rarity, slot, bonus, nowLocalIso()],
+    );
+    if (it.equipped === true) {
+      await db.run("UPDATE hero_items SET equipped = 0 WHERE user_id = ? AND slot = ? AND item_id <> ?", [userId, slot, itemId]);
+      await db.run("UPDATE hero_items SET equipped = 1 WHERE user_id = ? AND item_id = ?", [userId, itemId]);
+    }
+  }
+  const gc = req.body?.conduct;
+  if (gc && typeof gc === "object") {
+    const hb = Math.max(0, Math.round(Number(gc.heroicBattles) || 0));
+    const tb = Math.max(0, Math.round(Number(gc.totalBattles) || 0));
+    const pu = Math.max(0, Math.round(Number(gc.potionsUsed) || 0));
+    let accSum = Math.max(0, Number(gc.accSum) || 0);
+    let accCount = Math.max(0, Math.round(Number(gc.accCount) || 0));
+    // O convidado pode mandar só a precisão média: reconstrói a soma.
+    if ((!accSum || !accCount) && typeof gc.accuracy === "number" && tb > 0) {
+      accSum = Math.max(0, Math.min(100, gc.accuracy)) * tb;
+      accCount = tb;
+    }
+    await getConduct(userId);
+    await db.run(
+      "UPDATE rpg_conduct SET heroic_battles = heroic_battles + ?, total_battles = total_battles + ?, " +
+        "potions_used = potions_used + ?, acc_sum = acc_sum + ?, acc_count = acc_count + ? WHERE user_id = ?",
+      [hb, tb, pu, accSum, accCount, userId],
+    );
   }
   res.json({ ok: true, claimed });
 });
@@ -581,27 +845,77 @@ app.post("/api/heartbeat", auth, async (req: AuthedRequest, res) => {
 
 // ---------- herói: loja e poções ----------
 
-// Credita UM abate de monstro: ouro +40 e XP do herói (30 + killIndex×15).
-// Os abates de uma aventura são sequenciais (1, 2, 3) e cada um só é
-// creditado uma vez; há um teto de 360 de ouro de RPG por usuário por dia.
+// Credita UM abate de monstro: ouro e XP do herói fixos por mundo e por
+// abate (ver RPG_WORLDS; o chefe do castelo segue o destino do jogador).
+// Os abates de uma aventura são sequenciais (1, 2, 3, 4) e cada um só é
+// creditado uma vez; há um teto de 720 de ouro de RPG por usuário por dia.
+// O corpo aceita ainda a conduta da batalha — minLife (menor fração de vida
+// do herói, 0..1), accuracy (precisão da batalha, 0..100) e flawless (true
+// quando o mundo foi terminado com a vida cheia) — que alimenta o destino.
+//
+// Habilidades e Fúria são efeitos só do cliente (o frontend controla os
+// tempos de recarga). A recompensa por abate é FIXA por monstro/mundo:
+// nenhum bônus de dano do cliente pode inflar ouro ou XP.
 app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
   const userId = req.userId as number;
   const b = req.body ?? {};
   const adventureId = typeof b.adventureId === "string" ? b.adventureId : "";
+  const worldId = typeof b.worldId === "string" ? b.worldId : "caverna";
+  const world = RPG_WORLDS[worldId];
   const killIndex = Math.round(Number(b.killIndex) || 0);
   const monster = typeof b.monster === "string" ? b.monster : "";
+  const minLife = typeof b.minLife === "number" ? Math.max(0, Math.min(1, b.minLife)) : null;
+  const accuracy = typeof b.accuracy === "number" ? Math.max(0, Math.min(100, b.accuracy)) : null;
+  const flawless = b.flawless === true;
   if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
     return res.status(400).json({ error: "adventureId inválido." });
   }
-  if (killIndex < 1 || killIndex > 3) {
-    return res.status(400).json({ error: "killIndex precisa ser 1, 2 ou 3." });
+  if (!world) {
+    return res.status(400).json({ error: "Mundo desconhecido." });
   }
-  if (monster !== RPG_MONSTERS[killIndex - 1]) {
-    return res.status(400).json({ error: "O monstro não corresponde a esse abate." });
+  if (killIndex < 1 || killIndex > 4) {
+    return res.status(400).json({ error: "killIndex precisa ser 1, 2, 3 ou 4." });
   }
-  const xp = RPG_XP_PER_KILL(killIndex);
+  const isBoss = killIndex === 4;
+  const isFinalBoss = worldId === "castelo" && isBoss;
   try {
     const out = await db.transaction(async (tx) => {
+      // O destino ANTES desta batalha é o que define o chefe final: o
+      // cliente mostra o chefe com base nele, e o nome enviado aqui precisa
+      // bater com ele — pedir a recompensa do chefe verdadeiro sem ter o
+      // caminho 'heroi' é rejeitado.
+      const conductBefore = await getConduct(userId, tx);
+      const destinyBefore = destinyFor(conductBefore);
+      let expectedMonster: string;
+      let gold: number;
+      let xp: number;
+      let ending: string | null = null;
+      if (isFinalBoss) {
+        const boss = finalBossFor(destinyBefore);
+        expectedMonster = boss.name;
+        gold = boss.gold;
+        xp = boss.xp;
+        ending = boss.ending;
+      } else {
+        expectedMonster = world.monsters[killIndex - 1] as string;
+        gold = world.gold[killIndex - 1];
+        xp = world.xp[killIndex - 1];
+      }
+      if (monster !== expectedMonster) {
+        throw new ApiError(400, "O monstro não corresponde a esse abate.");
+      }
+      // Desbloqueio de mundo: floresta exige a caverna concluída; castelo
+      // exige a floresta concluída. Concluir = derrotar o chefe do mundo.
+      if (worldId === "floresta" || worldId === "castelo") {
+        const prevWorld = worldId === "floresta" ? "caverna" : "floresta";
+        const unlocked = await tx.get(
+          "SELECT 1 AS one FROM rpg_worlds WHERE user_id = ? AND world_id = ? AND completed = 1",
+          [userId, prevWorld],
+        );
+        if (!unlocked) {
+          throw new ApiError(403, "Complete o mundo anterior para desbloquear este mundo.");
+        }
+      }
       // Idempotência primeiro: um abate já creditado devolve 409, mesmo
       // que a aventura já tenha avançado ou terminado desde então.
       const already = await tx.get(
@@ -609,29 +923,32 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
         [userId, adventureId, killIndex],
       );
       if (already) throw new ApiError(409, "Essa recompensa já foi creditada.");
-      const adv = await tx.get<{ kills: number; finished: number }>(
-        "SELECT kills, finished FROM rpg_adventures WHERE user_id = ? AND adventure_id = ?",
+      const adv = await tx.get<{ kills: number; finished: number; world_id: string }>(
+        "SELECT kills, finished, world_id FROM rpg_adventures WHERE user_id = ? AND adventure_id = ?",
         [userId, adventureId],
       );
       if (adv && Number(adv.finished) === 1) {
         throw new ApiError(400, "Essa aventura já foi finalizada.");
       }
+      if (adv && String(adv.world_id) !== worldId) {
+        throw new ApiError(400, "Essa aventura pertence a outro mundo.");
+      }
       const kills = adv ? Number(adv.kills) : 0;
       if (kills !== killIndex - 1) {
-        throw new ApiError(400, "Os abates precisam seguir a ordem: 1, 2 e 3.");
+        throw new ApiError(400, "Os abates precisam seguir a ordem: 1, 2, 3 e 4.");
       }
       const cap = await tx.get<{ total: number }>(
         "SELECT COALESCE(SUM(gold), 0) AS total FROM rpg_rewards WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
         [userId, todayStr()],
       );
-      if (Number(cap?.total ?? 0) + RPG_GOLD_PER_KILL > RPG_DAILY_GOLD_CAP) {
-        throw new ApiError(429, "Limite diário de ouro de RPG atingido (360 por dia).");
+      if (Number(cap?.total ?? 0) + gold > RPG_DAILY_GOLD_CAP) {
+        throw new ApiError(429, "Limite diário de ouro de RPG atingido (720 por dia).");
       }
       const now = nowLocalIso();
       await tx.run(
-        "INSERT INTO rpg_adventures (adventure_id, user_id, kills, finished, created_at) VALUES (?, ?, 0, 0, ?) " +
+        "INSERT INTO rpg_adventures (adventure_id, user_id, world_id, kills, finished, created_at) VALUES (?, ?, ?, 0, 0, ?) " +
           "ON CONFLICT (user_id, adventure_id) DO NOTHING",
-        [adventureId, userId, now],
+        [adventureId, userId, worldId, now],
       );
       // A condição kills = killIndex - 1 e finished = 0 protege contra
       // corridas: só uma das requisições concorrentes atualiza a linha.
@@ -640,25 +957,76 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
         [killIndex, userId, adventureId, killIndex - 1],
       );
       if (upd.changes !== 1) {
-        throw new ApiError(400, "Os abates precisam seguir a ordem: 1, 2 e 3.");
+        throw new ApiError(400, "Os abates precisam seguir a ordem: 1, 2, 3 e 4.");
       }
       const ins = await tx.run(
-        "INSERT INTO rpg_rewards (user_id, adventure_id, kill_index, gold, xp, created_at) VALUES (?, ?, ?, ?, ?, ?) " +
+        "INSERT INTO rpg_rewards (user_id, adventure_id, kill_index, gold, xp, min_life, accuracy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
           "ON CONFLICT (user_id, adventure_id, kill_index) DO NOTHING",
-        [userId, adventureId, killIndex, RPG_GOLD_PER_KILL, xp, now],
+        [userId, adventureId, killIndex, gold, xp, minLife, accuracy, now],
       );
       if (ins.changes !== 1) {
         throw new ApiError(409, "Essa recompensa já foi creditada.");
       }
+      // Conduta desta batalha: soma aos agregados do destino. Sem minLife
+      // ou accuracy no corpo, a batalha conta no total, mas não como
+      // heroica nem na precisão.
+      await tx.run(
+        "UPDATE rpg_conduct SET total_battles = total_battles + 1, " +
+          "heroic_battles = heroic_battles + ?, acc_sum = acc_sum + ?, acc_count = acc_count + ? " +
+          "WHERE user_id = ?",
+        [minLife !== null && minLife >= 0.5 ? 1 : 0, accuracy ?? 0, accuracy !== null ? 1 : 0, userId],
+      );
+      // Loot: chefe sempre dropa; monstro normal tem 12% de chance.
+      const loot = rollLoot(isBoss);
+      if (loot) {
+        await tx.run(
+          "INSERT INTO hero_items (item_id, user_id, name, rarity, slot, bonus, equipped, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+          [loot.id, userId, loot.name, loot.rarity, loot.slot, loot.bonus, now],
+        );
+      }
+      // Chefe derrotado = mundo concluído.
+      let worldCompleted = false;
+      if (isBoss) {
+        await tx.run(
+          "INSERT INTO rpg_worlds (user_id, world_id, completed, completed_at) VALUES (?, ?, 1, ?) " +
+            "ON CONFLICT (user_id, world_id) DO UPDATE SET completed = 1, completed_at = ?",
+          [userId, worldId, now, now],
+        );
+        worldCompleted = true;
+      }
       const p = await getProgress(userId, tx);
-      p.gold += RPG_GOLD_PER_KILL;
+      p.gold += gold;
       p.heroXp += xp;
       while (p.heroXp >= p.heroLevel * 100) {
         p.heroXp -= p.heroLevel * 100;
         p.heroLevel += 1;
       }
+      const have = new Set(p.achievements);
+      const news: string[] = [];
+      const unlock = (id: string) => {
+        if (!have.has(id)) {
+          have.add(id);
+          p.achievements.push(id);
+          news.push(id);
+        }
+      };
+      if (isBoss) unlock("boss_slayer");
+      if (isBoss && flawless) unlock("flawless_world");
+      if (loot && loot.rarity === "Épico") unlock("epic_loot");
       await saveProgress(userId, p, tx);
-      return { gold: RPG_GOLD_PER_KILL, xp, goldTotal: p.gold, heroLevel: p.heroLevel, heroXp: p.heroXp };
+      const conductAfter = await getConduct(userId, tx);
+      return {
+        gold, xp, goldTotal: p.gold, heroLevel: p.heroLevel, heroXp: p.heroXp,
+        worldId, killIndex, monster, loot, worldCompleted, ending,
+        newAchievements: news.map((id) => ({ id, name: ACHIEVEMENTS[id] ?? id })),
+        destiny: {
+          path: destinyFor(conductAfter),
+          heroicBattles: conductAfter.heroicBattles,
+          totalBattles: conductAfter.totalBattles,
+          potionsUsed: conductAfter.potionsUsed,
+          accuracy: conductAccuracy(conductAfter),
+        },
+      };
     });
     res.json({ ok: true, ...out });
   } catch (e) {
@@ -667,18 +1035,113 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
   }
 });
 
+// Registra a melhor onda alcançada numa aventura (modo ondas). A onda é
+// validada (1..999) e a melhor por aventura e a melhor geral do usuário são
+// mantidas — enviar a mesma onda de novo não duplica nada.
+app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
+  const userId = req.userId as number;
+  const b = req.body ?? {};
+  const adventureId = typeof b.adventureId === "string" ? b.adventureId : "";
+  const wave = Math.round(Number(b.wave) || 0);
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
+    return res.status(400).json({ error: "adventureId inválido." });
+  }
+  if (wave < 1 || wave > 999) {
+    return res.status(400).json({ error: "A onda precisa ser de 1 a 999." });
+  }
+  const out = await db.transaction(async (tx) => {
+    const row = await tx.get<{ best_wave: number }>(
+      "SELECT best_wave FROM rpg_waves WHERE user_id = ? AND adventure_id = ?",
+      [userId, adventureId],
+    );
+    const adventureBest = Math.max(wave, Number(row?.best_wave ?? 0));
+    if (row) {
+      await tx.run(
+        "UPDATE rpg_waves SET best_wave = ? WHERE user_id = ? AND adventure_id = ?",
+        [adventureBest, userId, adventureId],
+      );
+    } else {
+      await tx.run(
+        "INSERT INTO rpg_waves (user_id, adventure_id, best_wave) VALUES (?, ?, ?)",
+        [userId, adventureId, wave],
+      );
+    }
+    const best = await tx.get<{ best: number }>(
+      "SELECT COALESCE(MAX(best_wave), 0) AS best FROM rpg_waves WHERE user_id = ?",
+      [userId],
+    );
+    const bestWave = Number(best?.best ?? 0);
+    const news: string[] = [];
+    if (bestWave >= 10) {
+      const p = await getProgress(userId, tx);
+      if (!p.achievements.includes("wave_10")) {
+        p.achievements.push("wave_10");
+        await saveProgress(userId, p, tx);
+        news.push("wave_10");
+      }
+    }
+    return {
+      bestWave,
+      adventureBest,
+      newAchievements: news.map((id) => ({ id, name: ACHIEVEMENTS[id] ?? id })),
+    };
+  });
+  res.json({ ok: true, wave, ...out });
+});
+
 const SHOP = {
   weapon: [50, 120, 250, 500],
   armor: [50, 120, 250, 500],
   potion: 30,
+  bigPotion: 55,
 };
 
 app.get("/api/hero", auth, async (req: AuthedRequest, res) => {
   const p = await getProgress(req.userId as number);
   res.json({
-    gold: p.gold, potions: p.potions, weaponLevel: p.weaponLevel,
-    armorLevel: p.armorLevel, heroLevel: p.heroLevel, heroXp: p.heroXp,
+    gold: p.gold, potions: p.potions, bigPotions: p.bigPotions,
+    weaponLevel: p.weaponLevel, armorLevel: p.armorLevel,
+    heroLevel: p.heroLevel, heroXp: p.heroXp,
     shop: SHOP,
+    bonuses: await equippedBonuses(req.userId as number),
+  });
+});
+
+// Lista os itens de loot do herói e os bônus dos equipados.
+app.get("/api/hero/items", auth, async (req: AuthedRequest, res) => {
+  const rows = await db.all<Row>(
+    "SELECT item_id, name, rarity, slot, bonus, equipped, created_at FROM hero_items WHERE user_id = ? ORDER BY created_at DESC",
+    [req.userId],
+  );
+  res.json({
+    items: rows.map((r) => ({
+      id: String(r.item_id), name: String(r.name), rarity: String(r.rarity),
+      slot: String(r.slot), bonus: Number(r.bonus), equipped: Boolean(r.equipped),
+    })),
+    bonuses: await equippedBonuses(req.userId as number),
+  });
+});
+
+// Equipa um item: um por slot; equipar outro do mesmo slot desequipa o atual.
+app.post("/api/hero/items/equip", auth, async (req: AuthedRequest, res) => {
+  const userId = req.userId as number;
+  const itemId = typeof req.body?.itemId === "string" ? req.body.itemId : "";
+  const item = await db.get<Row>(
+    "SELECT * FROM hero_items WHERE user_id = ? AND item_id = ?",
+    [userId, itemId],
+  );
+  if (!item) return res.status(404).json({ error: "Item não encontrado." });
+  await db.transaction(async (tx) => {
+    await tx.run("UPDATE hero_items SET equipped = 0 WHERE user_id = ? AND slot = ?", [userId, String(item.slot)]);
+    await tx.run("UPDATE hero_items SET equipped = 1 WHERE user_id = ? AND item_id = ?", [userId, itemId]);
+  });
+  res.json({
+    ok: true,
+    equipped: {
+      id: String(item.item_id), name: String(item.name), rarity: String(item.rarity),
+      slot: String(item.slot), bonus: Number(item.bonus),
+    },
+    bonuses: await equippedBonuses(userId),
   });
 });
 
@@ -694,6 +1157,8 @@ app.post("/api/hero/buy", auth, async (req: AuthedRequest, res) => {
     cost = SHOP.armor[p.armorLevel];
   } else if (item === "potion") {
     cost = SHOP.potion;
+  } else if (item === "big_potion") {
+    cost = SHOP.bigPotion;
   } else {
     return res.status(400).json({ error: "Item desconhecido." });
   }
@@ -702,16 +1167,20 @@ app.post("/api/hero/buy", auth, async (req: AuthedRequest, res) => {
   if (item === "weapon") p.weaponLevel += 1;
   if (item === "armor") p.armorLevel += 1;
   if (item === "potion") p.potions += 1;
+  if (item === "big_potion") p.bigPotions += 1;
   await saveProgress(req.userId as number, p);
-  res.json({ ok: true, gold: p.gold, weaponLevel: p.weaponLevel, armorLevel: p.armorLevel, potions: p.potions });
+  res.json({ ok: true, gold: p.gold, weaponLevel: p.weaponLevel, armorLevel: p.armorLevel, potions: p.potions, bigPotions: p.bigPotions });
 });
 
 // Usar poção: só durante uma aventura em andamento (não finalizada) na
 // qual ao menos um monstro já foi derrotado. A vida do herói fica no
 // cliente; aqui o servidor só controla quando a poção pode ser gasta.
+// type 'normal' (Poção, cura 30, 30 de ouro) ou 'grande' (Poção Grande,
+// cura 60, 55 de ouro). Cada uso conta na conduta do jogador (potionsUsed).
 app.post("/api/hero/potion", auth, async (req: AuthedRequest, res) => {
   const userId = req.userId as number;
   const adventureId = typeof req.body?.adventureId === "string" ? req.body.adventureId : "";
+  const type = req.body?.type === "grande" ? "grande" : "normal";
   if (!adventureId) {
     return res.status(400).json({ error: "Informe a aventura (adventureId)." });
   }
@@ -722,11 +1191,25 @@ app.post("/api/hero/potion", auth, async (req: AuthedRequest, res) => {
   if (!adv || Number(adv.kills) < 1 || Number(adv.finished) === 1) {
     return res.status(400).json({ error: "Use poções apenas durante uma aventura em andamento, após derrotar ao menos um monstro." });
   }
-  const p = await getProgress(userId);
-  if (p.potions <= 0) return res.status(400).json({ error: "Você não tem poções." });
-  p.potions -= 1;
-  await saveProgress(userId, p);
-  res.json({ ok: true, potions: p.potions, healed: 30 });
+  try {
+    const out = await db.transaction(async (tx) => {
+      const p = await getProgress(userId, tx);
+      const have = type === "grande" ? p.bigPotions : p.potions;
+      if (have <= 0) {
+        throw new ApiError(400, type === "grande" ? "Você não tem Poções Grandes." : "Você não tem poções.");
+      }
+      if (type === "grande") p.bigPotions -= 1;
+      else p.potions -= 1;
+      await saveProgress(userId, p, tx);
+      await getConduct(userId, tx);
+      await tx.run("UPDATE rpg_conduct SET potions_used = potions_used + 1 WHERE user_id = ?", [userId]);
+      return { potions: p.potions, bigPotions: p.bigPotions };
+    });
+    res.json({ ok: true, ...out, healed: type === "grande" ? 60 : 30, type });
+  } catch (e) {
+    if (e instanceof ApiError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
 });
 
 // ---------- configurações e hardcore ----------

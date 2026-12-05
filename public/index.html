@@ -68,6 +68,28 @@
     </div>
   </section>
 
+  <!-- MAPA DA AVENTURA RPG -->
+  <section class="view" id="view-rpg-map">
+    <div class="row" style="justify-content:space-between">
+      <h1>🗺️ Mapa da Aventura</h1>
+      <button class="btn ghost small" id="btn-map-home">← Início</button>
+    </div>
+    <p class="lead">Sua jornada em três mundos. Derrote os monstros em ordem, siga o caminho e descubra qual final espera por você.</p>
+    <div class="card destiny-card" id="destiny-card"></div>
+    <div class="grid" id="world-cards"></div>
+    <h2 id="map-world-title">Caverna Sombria</h2>
+    <p class="muted" id="map-world-story"></p>
+    <div class="rpg-map-path" id="rpg-map-path"></div>
+    <div class="card">
+      <h2 style="margin-top:0">🌊 Ondas Infinitas</h2>
+      <p class="muted">Monstros sem fim, um atrás do outro — cada onda mais forte que a anterior. Quanto tempo você aguenta? Cada onda vencida dá ouro e XP do herói, e sua melhor onda fica registrada.</p>
+      <div class="row">
+        <button class="btn" id="btn-waves-start">▶ Começar as ondas</button>
+        <span class="small muted" id="waves-best"></span>
+      </div>
+    </div>
+  </section>
+
   <!-- JOGO -->
   <section class="view" id="view-play">
     <div class="row" style="justify-content:space-between">
@@ -131,6 +153,7 @@
       <div class="rpg-end-art" id="rpg-end-art">🏆</div>
       <h1 id="rpg-end-title">Vitória!</h1>
       <p class="muted" id="rpg-end-sub"></p>
+      <p id="rpg-end-ending" style="display:none; margin-top:10px; line-height:1.6"></p>
       <div class="stars" id="rpg-end-stars">★★★</div>
       <p id="rpg-end-stars-criteria"></p>
       <div class="stats">
@@ -173,6 +196,10 @@
       <div id="hero-summary"></div>
     </div>
     <div class="card">
+      <h2 style="margin-top:0">Inventário do herói</h2>
+      <div id="hero-inventory"></div>
+    </div>
+    <div class="card">
       <h2 style="margin-top:0">Teclas que você mais erra</h2>
       <div id="error-keys"></div>
       <p class="small muted">O modo Treino de Teclas já deixa essas letras pré-selecionadas para você praticar.</p>
@@ -205,7 +232,7 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Os modos</h2>
-      <p><b>Clássico:</b> uma frase com calma, ideal para começar. <b>Contra o Tempo:</b> 60 segundos para digitar o máximo de frases. <b>Partida Rápida:</b> 30 segundos de aquecimento. <b>Palavras que Caem:</b> digite cada palavra antes que ela chegue ao chão — você tem 3 vidas. <b>Desafio Diário:</b> um texto por dia, valendo de 30 a 60 XP, só uma vez por dia. <b>Aventura RPG:</b> batalhe 3 monstros em sequência. <b>Treino de Teclas:</b> frases com as letras que você mais erra. <b>Números e Pontuação:</b> códigos, valores, datas e frases formais.</p>
+      <p><b>Clássico:</b> uma frase com calma, ideal para começar. <b>Contra o Tempo:</b> 60 segundos para digitar o máximo de frases. <b>Partida Rápida:</b> 30 segundos de aquecimento. <b>Palavras que Caem:</b> digite cada palavra antes que ela chegue ao chão — você tem 3 vidas. <b>Desafio Diário:</b> um texto por dia, valendo de 30 a 60 XP, só uma vez por dia. <b>Aventura RPG:</b> três mundos com 4 monstros cada, no mapa da aventura. <b>Ondas Infinitas:</b> monstros sem fim, cada onda mais forte. <b>Treino de Teclas:</b> frases com as letras que você mais erra. <b>Números e Pontuação:</b> códigos, valores, datas e frases formais.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Modo Hardcore</h2>
@@ -213,7 +240,10 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Aventura RPG</h2>
-      <p>Cada letra certa ataca o monstro (6 de dano) e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrote os 3 monstros para vencer. Derrotar um monstro dá <b>40 de ouro</b> e de <b>45 a 75 XP do herói</b>, e recupera 10 de vida. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
+      <p>A Aventura RPG agora tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo do Dragão — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro (6 de dano) e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
+      <p><b>Seu destino:</b> o final depende de como você joga. Vença as batalhas sem deixar sua vida cair abaixo da metade e mantenha a precisão acima de 90% para enfrentar o <b>Dragão das Sombras de verdade</b> e viver o final verdadeiro. Quem chega ferido e com muitos erros enfrenta o <b>Dragão Enfraquecido</b> e outro final. O mapa mostra o seu caminho o tempo todo.</p>
+      <p><b>Habilidades:</b> ao subir de nível, o herói aprende habilidades para usar na batalha — Golpe Duplo (Nv 2), Escudo (Nv 3) e Cura Rápida (Nv 4) — cada uma com seu tempo de espera. <b>Fúria:</b> quando a vida cai abaixo de 25%, o herói entra em Fúria e cada letra causa 50% a mais de dano até se curar. <b>Poções:</b> a Poção recupera 30 de vida (30 de ouro) e a Poção Grande, 60 (55 de ouro).</p>
+      <p><b>Ondas Infinitas:</b> um modo sem fim no mapa: vença onda após onda de monstros cada vez mais fortes. Sua melhor onda fica registrada no Progresso.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Dica de teclado</h2>
@@ -311,7 +341,7 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Herói — Loja</h2>
-      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida entre as lutas.</p>
+      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida e poção grande, 60, entre as lutas.</p>
       <div id="shop"></div>
     </div>
   </section>
@@ -376,20 +406,7 @@
   </div>
 </div>
 
-<!-- MODAL DA AVENTURA RPG -->
-<div class="modal-bg" id="rpg-intro-modal">
-  <div class="modal">
-    <h2>⚔️ Aventura RPG</h2>
-    <p>Você vai batalhar contra <b>3 monstros em sequência</b> — Rato da Caverna (280 de vida), Goblin Trapaceiro (420) e Dragão das Sombras (600). Cada letra certa ataca o monstro (6 de dano, mais com a arma) e cada erro faz o monstro contra-atacar você.</p>
-    <p>A cada <b>12 acertos seguidos</b> você dá um <b>golpe crítico</b> com dano multiplicado — e o crítico fica mais forte conforme o nível da sua arma. Completar uma frase inteira dá um golpe bônus no monstro, que também cresce com a arma.</p>
-    <p>Derrotar um monstro dá de <b>45 a 75 XP do herói</b>, <b>40 de ouro</b> e recupera <b>10 de vida</b>. Use o ouro na <b>Loja do herói</b> para melhorar a arma, a armadura e comprar <b>poções</b> (+30 de vida) — a loja também aparece entre as lutas, na tela de recompensa. Subir de nível aumenta sua vida máxima. Ao fim da aventura você também ganha XP da conta.</p>
-    <p class="muted">Derrote os 3 monstros para vencer. Se sua vida chegar a zero, a batalha termina.</p>
-    <div class="row" style="margin-top:16px">
-      <button class="btn" id="btn-rpg-start">Entrar na batalha</button>
-      <button class="btn ghost" id="btn-rpg-back">Voltar</button>
-    </div>
-  </div>
-</div>
+
 
 <div id="toast" role="status" style="display:none; position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:1000; background:var(--accent, #a9d6e5); color:var(--on-accent, #0b1c26); padding:10px 18px; border-radius:24px; font-weight:600; box-shadow:0 4px 16px rgba(0,0,0,0.35); max-width:90vw; text-align:center;"></div>
 <script src="/phrases.js"></script>

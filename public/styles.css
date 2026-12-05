@@ -313,11 +313,18 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), var(--shadow-card);
 }
-.phrase .ch { border-radius: 4px; padding: 0 1px; }
+/* CORREÇÃO (P1 — fonte do texto já digitado): TODAS as letras da frase
+   — digitadas ou não — têm EXATAMENTE o mesmo tamanho, peso e altura de
+   linha. Antes, a letra atual (.ch.current) usava font-weight: 800, o que
+   fazia o texto já digitado (peso normal) parecer MENOR que o texto
+   restante. Letras digitadas diferem só na COR (verde/vermelho), nunca em
+   tamanho, peso ou altura de linha. */
+.phrase .ch { border-radius: 4px; padding: 0 1px; font-size: inherit; font-weight: inherit; line-height: inherit; }
 .phrase .ch.current {
   background: var(--accent); color: var(--on-accent, #0b1c26);
-  /* A letra atual vira uma tecla: levantada, com sombra de tecla. */
-  box-shadow: 0 2px 0 rgba(0,0,0,.3); font-weight: 800;
+  /* A letra atual vira uma tecla: levantada, com sombra de tecla.
+     Sem mudança de peso ou tamanho — só fundo e cor. */
+  box-shadow: 0 2px 0 rgba(0,0,0,.3);
 }
 .phrase .ch.ok { color: var(--good); }
 .phrase .ch.err { color: var(--bad); text-decoration: underline; }
@@ -566,4 +573,158 @@ body.hardcore-error main { animation: shake .3s; }
   main { padding-top: 32px; }
   .card { padding: 22px; }
   .hero { padding: 28px 24px 8px; }
+}
+
+/* ---------- RPG 2.0: modelos animados de monstros ---------- */
+.rpg-monster-model {
+  display: flex; align-items: center; justify-content: center;
+  width: 118px; height: 118px; flex: 0 0 auto;
+  background: var(--surface);
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-bottom-width: 5px; border-radius: 22px; box-shadow: var(--shadow-key);
+}
+.rpg-monster-model .mm { width: 104px; height: 104px; }
+.rpg-monster-model.boss { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow-key); }
+/* Balanço parado (idle) do monstro. */
+.rpg-monster-model.idle { animation: monster-bob 2.4s ease-in-out infinite; }
+@keyframes monster-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+/* Reação ao dano: pisca e treme. */
+.rpg-monster-model.hit { animation: monster-hit .32s ease; }
+@keyframes monster-hit {
+  0% { transform: translateX(0); filter: none; }
+  25% { transform: translateX(-8px); filter: brightness(1.9) saturate(3); }
+  60% { transform: translateX(6px); filter: brightness(1.4); }
+  100% { transform: translateX(0); filter: none; }
+}
+/* Investida do contra-ataque. */
+.rpg-monster-model.lunge { animation: monster-lunge .45s ease; }
+@keyframes monster-lunge {
+  0% { transform: translateX(0) scale(1); }
+  40% { transform: translateX(26px) scale(1.07); }
+  100% { transform: translateX(0) scale(1); }
+}
+/* Derrota: cai e some. */
+.rpg-monster-model.defeated { animation: monster-defeat .65s ease forwards; }
+@keyframes monster-defeat {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(16px) rotate(14deg); opacity: 0; }
+}
+.rpg-boss-line {
+  background: color-mix(in srgb, var(--gold) 14%, var(--surface2));
+  border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+  border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 12px;
+  font-weight: 700; font-size: .95rem; text-align: center;
+}
+/* Fúria (vida abaixo de 25%): o herói causa +50% de dano. */
+.fury-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #7f1d1d; color: #fca5a5; border: 1px solid #ef4444;
+  border-radius: 999px; padding: 5px 12px; font-weight: 800; font-size: .85rem;
+  animation: fury-pulse 1s ease-in-out infinite;
+}
+@keyframes fury-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,.5); } 50% { transform: scale(1.05); box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
+
+/* ---------- RPG 2.0: habilidades em batalha ---------- */
+.rpg-skills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
+.skill-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 12px; padding: 9px 12px; font-weight: 800; font-size: .9rem;
+  min-height: 44px; box-shadow: 0 2px 0 rgba(0,0,0,.25);
+}
+.skill-btn:not(:disabled):hover { border-color: var(--accent); }
+.skill-btn.active-skill { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, var(--surface2)); }
+.skill-btn.locked { opacity: .45; }
+.skill-btn:disabled { cursor: not-allowed; }
+.skill-cd { color: var(--accent); font-size: .82rem; }
+
+/* ---------- RPG 2.0: mapa / tabuleiro ---------- */
+.world-card { border-top: 6px solid var(--world-color, var(--accent)); }
+.world-card.locked { opacity: .75; }
+.world-card.completed { border-color: var(--good); }
+.world-story { color: var(--muted); font-size: .92rem; line-height: 1.55; margin: 8px 0 10px; }
+.world-enemies { list-style: none; margin: 6px 0 10px; }
+.world-enemies li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
+.world-enemies li:last-child { border-bottom: none; }
+.world-enemies .boss-li { font-weight: 800; color: var(--gold-soft); }
+.destiny-card { border: 2px solid var(--accent); }
+.destiny-path { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; }
+.destiny-path.heroi { color: var(--gold); }
+.destiny-path.sobrevivente { color: var(--accent2); }
+.rpg-map-path { position: relative; margin: 8px auto 4px; max-width: 520px; padding-left: 8px; }
+.map-node {
+  position: relative; display: flex; gap: 12px; align-items: center; text-align: left;
+  width: 100%; background: var(--surface2); color: var(--text);
+  border: 2px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; margin: 0 0 22px; min-height: 64px;
+}
+.map-node::after {
+  content: ""; position: absolute; left: 50%; bottom: -22px; width: 3px; height: 22px;
+  background: repeating-linear-gradient(to bottom, var(--accent) 0 6px, transparent 6px 11px);
+  opacity: .55;
+}
+.map-node:last-child::after { display: none; }
+.map-node .node-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 52px; height: 52px; font-size: 1.7rem; flex: 0 0 auto;
+  background: var(--surface); border: 2px solid var(--border); border-radius: 50%;
+}
+.map-node .node-info { min-width: 0; flex: 1; }
+.map-node .node-name { font-weight: 800; font-size: 1rem; line-height: 1.3; }
+.map-node .node-meta { color: var(--muted); font-size: .85rem; }
+.map-node.done { border-color: var(--good); }
+.map-node.done .node-ico { border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, var(--surface)); }
+.map-node.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow-card);
+  animation: node-pulse 2.2s ease-in-out infinite;
+}
+@keyframes node-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.015); } }
+.map-node.locked { opacity: .6; }
+.map-node.locked .node-ico { background: var(--surface); }
+.map-node .node-tag { font-size: .78rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); white-space: nowrap; }
+.map-node.current .node-tag { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.map-node.done .node-tag { background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); border-color: transparent; }
+.hero-token {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; font-size: 1.25rem; flex: 0 0 auto;
+  background: var(--accent); color: var(--on-accent);
+  border: 2px solid var(--surface); border-radius: 50%;
+  box-shadow: 0 2px 0 rgba(0,0,0,.3);
+}
+.map-world-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.map-world-tab {
+  flex: 1 1 auto; background: var(--surface2); color: var(--text);
+  border: 2px solid var(--border); border-radius: 12px; padding: 10px 12px;
+  font-weight: 800; font-size: .92rem; min-height: 44px;
+}
+.map-world-tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface2)); }
+.map-world-tab:disabled { opacity: .5; }
+
+/* ---------- RPG 2.0: recompensa, loot e subida de nível ---------- */
+.levelup-banner {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 30%, var(--surface)), var(--surface));
+  border: 2px solid var(--gold); border-radius: var(--radius);
+  padding: 14px 16px; margin: 12px 0; text-align: center;
+  animation: levelup-pop .5s ease;
+}
+@keyframes levelup-pop { 0% { transform: scale(.9); opacity: 0; } 60% { transform: scale(1.04); } 100% { transform: scale(1); opacity: 1; } }
+.levelup-banner .lvl-title { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; color: var(--gold); }
+.loot-line { font-weight: 800; font-size: 1.05rem; margin: 10px 0 2px; }
+.loot-rarity-comum { color: #9aa5b1; }
+.loot-rarity-raro { color: #5aa9e6; }
+.loot-rarity-epico { color: #c084fc; }
+.inv-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.inv-item:last-child { border-bottom: none; }
+.equipped-tag { font-size: .78rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); }
+
+/* Movimento reduzido: monstros, mapa e banners ficam parados. */
+@media (prefers-reduced-motion: reduce) {
+  .rpg-monster-model.idle, .rpg-monster-model.hit, .rpg-monster-model.lunge, .rpg-monster-model.defeated,
+  .fury-badge, .map-node.current, .levelup-banner { animation: none; }
+  .rpg-monster-model.defeated { opacity: 0; }
+}
+@media (max-width: 600px) {
+  .rpg-monster-model { width: 100px; height: 100px; }
+  .rpg-monster-model .mm { width: 88px; height: 88px; }
 }

@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS progress (
   achievements TEXT NOT NULL DEFAULT '[]',
   gold INTEGER NOT NULL DEFAULT 0,
   potions INTEGER NOT NULL DEFAULT 0,
+  big_potions INTEGER NOT NULL DEFAULT 0,
   weapon_level INTEGER NOT NULL DEFAULT 0,
   armor_level INTEGER NOT NULL DEFAULT 0,
   hero_level INTEGER NOT NULL DEFAULT 1,
@@ -223,23 +224,67 @@ CREATE TABLE IF NOT EXISTS presence (
   last_seen TEXT NOT NULL DEFAULT (datetime('now'))
 );
 -- Aventura RPG: uma linha por aventura iniciada (adventure_id gerado no cliente).
+-- world_id: o mundo da aventura ('caverna' | 'floresta' | 'castelo').
 CREATE TABLE IF NOT EXISTS rpg_adventures (
   adventure_id TEXT NOT NULL,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  world_id TEXT NOT NULL DEFAULT 'caverna',
   kills INTEGER NOT NULL DEFAULT 0,
   finished INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, adventure_id)
 );
 -- Recompensa por monstro derrotado: a PK impede creditar o mesmo abate duas vezes.
+-- min_life/accuracy: conduta da batalha (menor fração de vida do herói, 0..1,
+-- e precisão da batalha, 0..100) — alimentam o destino do jogador.
 CREATE TABLE IF NOT EXISTS rpg_rewards (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   adventure_id TEXT NOT NULL,
   kill_index INTEGER NOT NULL,
   gold INTEGER NOT NULL,
   xp INTEGER NOT NULL,
+  min_life REAL,
+  accuracy REAL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, adventure_id, kill_index)
+);
+-- Mundos concluídos por usuário (completar = derrotar o chefe do mundo).
+CREATE TABLE IF NOT EXISTS rpg_worlds (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  world_id TEXT NOT NULL,
+  completed INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  PRIMARY KEY (user_id, world_id)
+);
+-- Itens de loot do herói (um por linha; equipped=1 marca o equipado do slot).
+CREATE TABLE IF NOT EXISTS hero_items (
+  item_id TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  rarity TEXT NOT NULL,
+  slot TEXT NOT NULL,
+  bonus INTEGER NOT NULL DEFAULT 0,
+  equipped INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, item_id)
+);
+-- Melhor onda alcançada por aventura (o melhor geral é o MAX por usuário).
+CREATE TABLE IF NOT EXISTS rpg_waves (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  adventure_id TEXT NOT NULL,
+  best_wave INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, adventure_id)
+);
+-- Conduta do jogador no RPG (agregada por usuário; define o destino).
+-- heroic_battles: batalhas vencidas com minLife >= 0.5; acc_sum/acc_count:
+-- precisão média ponderada por batalha (média simples por batalha).
+CREATE TABLE IF NOT EXISTS rpg_conduct (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  heroic_battles INTEGER NOT NULL DEFAULT 0,
+  total_battles INTEGER NOT NULL DEFAULT 0,
+  potions_used INTEGER NOT NULL DEFAULT 0,
+  acc_sum REAL NOT NULL DEFAULT 0,
+  acc_count INTEGER NOT NULL DEFAULT 0
 );
 `;
 
@@ -275,6 +320,28 @@ export async function openDb(): Promise<AsyncDb> {
   } catch {
     // coluna já existe
   }
+  // Migrações do RPG 2.0 (mundos, loot, ondas, conduta, poção grande).
+  // No-op quando as colunas já existem.
+  try {
+    await db.exec("ALTER TABLE progress ADD COLUMN big_potions INTEGER NOT NULL DEFAULT 0");
+  } catch {
+    // coluna já existe
+  }
+  try {
+    await db.exec("ALTER TABLE rpg_adventures ADD COLUMN world_id TEXT NOT NULL DEFAULT 'caverna'");
+  } catch {
+    // coluna já existe
+  }
+  try {
+    await db.exec("ALTER TABLE rpg_rewards ADD COLUMN min_life REAL");
+  } catch {
+    // coluna já existe
+  }
+  try {
+    await db.exec("ALTER TABLE rpg_rewards ADD COLUMN accuracy REAL");
+  } catch {
+    // coluna já existe
+  }
   // Índices para as consultas mais usadas (ranking, progresso, diário).
   try {
     await db.exec("CREATE INDEX IF NOT EXISTS idx_results_user ON results(user_id)");
@@ -283,6 +350,8 @@ export async function openDb(): Promise<AsyncDb> {
     await db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_rewards_user_date ON rpg_rewards(user_id, created_at)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_adventures_user ON rpg_adventures(user_id)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_hero_items_user ON hero_items(user_id)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_waves_user ON rpg_waves(user_id)");
   } catch {
     // índices já existem ou não puderam ser criados; segue sem eles
   }
