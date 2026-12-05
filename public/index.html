@@ -24,10 +24,10 @@
   <!-- INÍCIO -->
   <section class="view active" id="view-home">
     <h1>Treine sua digitação, um texto por vez</h1>
-    <p class="lead">Digite com velocidade e precisão, ganhe XP, suba de nível e derrote monstros na Aventura RPG. Seu progresso fica salvo na sua conta e acompanha você em qualquer aparelho.</p>
+    <p class="lead">Digite com velocidade e precisão, ganhe XP, suba de nível e derrote monstros na Aventura RPG. Crie uma conta e seu progresso acompanha você em qualquer aparelho.</p>
     <div class="card">
-      <button class="btn" id="btn-start-now">▶ Começar agora — Partida Rápida (30s)</button>
-      <p class="small muted" style="margin-top:10px" id="home-guest-note">Uma partida curta de 30 segundos para aquecer os dedos. Sem conta, seu progresso fica salvo neste aparelho até você criar uma.</p>
+      <button class="btn" id="btn-start-now">▶ Partida Rápida (30s)</button>
+      <p class="small muted" style="margin-top:10px" id="home-guest-note">Uma partida curta de 30 segundos para aquecer os dedos. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.</p>
     </div>
 
     <div class="card highlight" id="daily-card">
@@ -59,6 +59,11 @@
       </div>
     </div>
     <div class="hud" id="hud"></div>
+    <div id="countdown" class="countdown" hidden>
+      <div class="countdown-mode" id="countdown-mode">Clássico</div>
+      <div class="countdown-num" id="countdown-num">3</div>
+      <p class="countdown-hint">Prepare-se… o tempo só começa depois da contagem.</p>
+    </div>
     <div id="rpg-panel"></div>
     <div class="fall-area" id="fall-area" style="display:none"></div>
     <div class="phrase" id="phrase" aria-label="Texto para digitar"></div>
@@ -89,6 +94,7 @@
         <button class="btn ghost" id="btn-share">📤 Compartilhar resultado</button>
         <button class="btn ghost" id="btn-home">Início</button>
       </div>
+      <p class="muted" id="res-daily-note" style="margin-top:12px"></p>
     </div>
   </section>
 
@@ -124,7 +130,7 @@
   <section class="view" id="view-ranking">
     <h1>Ranking</h1>
     <p class="lead">Somente jogadores reais, ordenados pelo melhor PPM e depois pelo XP total. O ponto verde indica quem está on-line agora (atividade nos últimos 3 minutos).</p>
-    <div class="card"><div id="ranking-body">Carregando…</div></div>
+    <div class="card"><div id="ranking-body">Carregando…</div><div class="row" id="ranking-actions" style="margin-top:14px"></div></div>
   </section>
 
   <!-- COMO JOGAR -->
@@ -165,6 +171,40 @@
       <h2 style="margin-top:0">Sua conta</h2>
       <div id="account-area"></div>
     </div>
+    <div class="card" id="account-summary-card">
+      <h2 style="margin-top:0">Seu progresso</h2>
+      <div id="account-summary"></div>
+    </div>
+    <div class="card" id="account-password-card" hidden>
+      <h2 style="margin-top:0">Trocar senha</h2>
+      <form id="form-password" novalidate>
+        <label class="field" for="pw-current">Senha atual</label>
+        <input class="text" id="pw-current" type="password" autocomplete="current-password" required>
+        <label class="field" for="pw-new">Nova senha</label>
+        <input class="text" id="pw-new" type="password" autocomplete="new-password" required>
+        <p class="small muted">A nova senha precisa ter ao menos 6 caracteres.</p>
+        <label class="field" for="pw-confirm">Confirmar nova senha</label>
+        <input class="text" id="pw-confirm" type="password" autocomplete="new-password" required>
+        <div class="error" id="pw-error"></div>
+        <p class="ok" id="pw-ok"></p>
+        <div class="row" style="margin-top:12px">
+          <button class="btn small" type="submit">Salvar nova senha</button>
+        </div>
+      </form>
+    </div>
+    <div class="card danger" id="account-delete-card" hidden>
+      <h2 style="margin-top:0">Excluir conta</h2>
+      <p class="muted">Excluir a conta apaga <b>para sempre</b> seu progresso, seus resultados, seu herói e suas configurações. Esta ação não pode ser desfeita.</p>
+      <form id="form-delete" novalidate>
+        <label class="field" for="del-password">Sua senha, para confirmar</label>
+        <input class="text" id="del-password" type="password" autocomplete="current-password" required>
+        <div class="error" id="del-error"></div>
+        <p class="warn-text" id="del-warn"></p>
+        <div class="row" style="margin-top:12px">
+          <button class="btn danger small" id="btn-delete" type="submit">Excluir minha conta</button>
+        </div>
+      </form>
+    </div>
   </section>
 
   <!-- CONFIGURAÇÕES -->
@@ -178,7 +218,9 @@
       <h2 style="margin-top:0">Som e vibração</h2>
       <label class="field">Som das teclas</label>
       <select class="text" id="set-sound"></select>
-      <div class="row" style="margin-top:8px" id="sound-previews"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost small" id="btn-sound-preview" type="button">▶ Ouvir som selecionado</button>
+      </div>
       <label class="field">Volume</label>
       <select class="text" id="set-volume">
         <option value="baixo">Baixo</option>
@@ -218,6 +260,25 @@
   </section>
 </main>
 
+<!-- Barra de navegação inferior (celular) -->
+<nav id="tabbar" aria-label="Navegação principal">
+  <button data-view="home" class="active"><span class="tab-ico">🏠</span><span class="tab-label">Início</span></button>
+  <button data-view="progress"><span class="tab-ico">📈</span><span class="tab-label">Progresso</span></button>
+  <button data-view="ranking"><span class="tab-ico">🏆</span><span class="tab-label">Ranking</span></button>
+  <button data-view="account"><span class="tab-ico">👤</span><span class="tab-label">Conta</span></button>
+  <button id="tab-more" type="button"><span class="tab-ico">⋯</span><span class="tab-label">Mais</span></button>
+</nav>
+
+<!-- MODAL "MAIS" (celular: Como Jogar e Configurações) -->
+<div class="modal-bg sheet-bg" id="more-sheet">
+  <div class="modal sheet">
+    <h2 style="margin-top:0">Mais</h2>
+    <button class="btn ghost sheet-btn" data-view="help" type="button">📖 Como Jogar</button>
+    <button class="btn ghost sheet-btn" data-view="settings" type="button">⚙️ Configurações</button>
+    <button class="btn ghost sheet-btn" id="more-close" type="button">Fechar</button>
+  </div>
+</div>
+
 <!-- MODAL DE CONTA -->
 <div class="modal-bg" id="auth-modal">
   <div class="modal">
@@ -231,6 +292,7 @@
       <input class="text" id="auth-display" autocomplete="nickname">
       <p class="small muted">É o nome que aparece no ranking (opcional).</p>
     </div>
+    <p class="small muted" id="auth-rules" style="display:none; margin-top:10px">Nome de usuário: de 3 a 20 caracteres, só letras, números, ponto, traço e sublinhado. Senha: ao menos 6 caracteres.</p>
     <div class="error" id="auth-error"></div>
     <div class="row" style="margin-top:16px">
       <button class="btn" id="auth-submit">Entrar</button>

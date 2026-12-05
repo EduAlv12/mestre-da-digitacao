@@ -47,6 +47,13 @@ function hashPassword(password: string, salt: string): string {
   return crypto.scryptSync(password, salt, 64).toString("hex");
 }
 
+function verifyPassword(password: string, salt: string, storedHash: string): boolean {
+  const hash = hashPassword(password, salt);
+  const a = Buffer.from(hash);
+  const b = Buffer.from(storedHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function parseCookies(req: Request): Record<string, string> {
   const out: Record<string, string> = {};
   const header = req.headers.cookie || "";
@@ -263,6 +270,59 @@ app.post("/api/logout", auth, async (req: AuthedRequest, res) => {
 
 app.get("/api/me", auth, async (req: AuthedRequest, res) => {
   res.json({ username: req.username, userId: req.userId, displayName: req.displayName ?? req.username });
+});
+
+// Trocar a senha: exige a senha atual e uma nova senha com ao menos 6 caracteres.
+// As demais sessões do usuário são invalidadas; a sessão atual continua válida.
+app.post("/api/account/password", auth, async (req: AuthedRequest, res) => {
+  const { currentPassword, newPassword } = req.body ?? {};
+  if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+    return res.status(400).json({ error: "Informe a senha atual e a nova senha." });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: "A nova senha precisa ter ao menos 6 caracteres." });
+  }
+  const user = await db.get<Row>("SELECT password_hash, salt FROM users WHERE id = ?", [req.userId]);
+  if (!user || !verifyPassword(currentPassword, String(user.salt), String(user.password_hash))) {
+    return res.status(401).json({ error: "A senha atual está incorreta." });
+  }
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = hashPassword(newPassword, salt);
+  await db.run("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?", [hash, salt, req.userId]);
+  // Invalida as outras sessões; a atual continua valendo.
+  const currentToken = (parseCookies(req).session || "").split(".")[0];
+  if (currentToken) {
+    await db.run("DELETE FROM sessions WHERE user_id = ? AND token <> ?", [req.userId, currentToken]);
+  } else {
+    await db.run("DELETE FROM sessions WHERE user_id = ?", [req.userId]);
+  }
+  res.json({ ok: true });
+});
+
+// Excluir a conta: exige a senha atual como confirmação. Apaga o usuário e
+// todos os seus dados (progresso, resultados, diário, configurações, presença
+// e sessões) e invalida o cookie de sessão.
+app.delete("/api/account", auth, async (req: AuthedRequest, res) => {
+  const { password } = req.body ?? {};
+  if (typeof password !== "string" || password.length === 0) {
+    return res.status(400).json({ error: "Informe a sua senha para confirmar a exclusão." });
+  }
+  const user = await db.get<Row>("SELECT password_hash, salt FROM users WHERE id = ?", [req.userId]);
+  if (!user || !verifyPassword(password, String(user.salt), String(user.password_hash))) {
+    return res.status(401).json({ error: "A senha está incorreta." });
+  }
+  const userId = req.userId as number;
+  // Apaga os dados dependentes antes do usuário (ordem explícita, além das
+  // FKs com ON DELETE CASCADE do schema, para valer nos dois motores).
+  await db.run("DELETE FROM sessions WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM results WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM daily_results WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM progress WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM settings WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM presence WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM users WHERE id = ?", [userId]);
+  res.setHeader("Set-Cookie", "session=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax");
+  res.json({ ok: true });
 });
 
 // ---------- progresso e partidas ----------

@@ -8,14 +8,14 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const MOBILE_AVG_PPM = 38;
 
 const MODES = [
-  { id: "classico", name: "Clássico", diff: "Fácil", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
-  { id: "tempo", name: "Contra o Tempo", diff: "Médio", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
-  { id: "rapida", name: "Partida Rápida", diff: "Fácil", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Começar agora." },
-  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
-  { id: "diario", name: "Desafio Diário", diff: "Médio", desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
-  { id: "rpg", name: "Aventura RPG", diff: "Difícil", desc: "Batalhe 3 monstros em sequência: cada letra certa ataca, cada erro sofre contra-ataque." },
-  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
-  { id: "numeros", name: "Números e Pontuação", diff: "Médio", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
+  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
+  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
+  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
+  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
+  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
+  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 monstros", desc: "Batalhe 3 monstros em sequência: cada letra certa ataca, cada erro sofre contra-ataque." },
+  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
+  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
 ];
 
 const THEMES = [
@@ -89,7 +89,7 @@ function updateHomeGuestNote() {
   if (!note) return;
   note.textContent = state.user
     ? `Logado como ${state.user.displayName || state.user.username} — seu progresso está salvo na sua conta e continua em qualquer aparelho.`
-    : "Uma partida curta de 30 segundos para aquecer os dedos. Sem conta, seu progresso fica salvo neste aparelho até você criar uma.";
+    : "Uma partida curta de 30 segundos para aquecer os dedos. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.";
 }
 
 function applySettings() {
@@ -188,7 +188,7 @@ function vibrate(ms = 15) {
 let rankingId = null;
 function showView(id) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + id));
-  $$("#main-nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === id));
+  $$("#main-nav button[data-view], #tabbar button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === id));
   window.scrollTo(0, 0);
   if (rankingId) { clearInterval(rankingId); rankingId = null; }
   if (id === "progress") renderProgress();
@@ -197,7 +197,10 @@ function showView(id) {
   if (id === "home") renderHome();
   if (id === "account") renderAccountArea();
 }
-$$("#main-nav button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+$$("[data-view]").forEach((b) => b.addEventListener("click", () => { $("#more-sheet").classList.remove("show"); showView(b.dataset.view); }));
+$("#tab-more").addEventListener("click", () => $("#more-sheet").classList.add("show"));
+$("#more-close").addEventListener("click", () => $("#more-sheet").classList.remove("show"));
+$("#more-sheet").addEventListener("click", (e) => { if (e.target === $("#more-sheet")) $("#more-sheet").classList.remove("show"); });
 
 // ---------- início ----------
 function renderModeGrid() {
@@ -206,7 +209,7 @@ function renderModeGrid() {
   for (const m of MODES) {
     const div = document.createElement("div");
     div.className = "card mode-card";
-    div.innerHTML = `<span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span><h3>${m.name}</h3><p>${m.desc}</p>`;
+    div.innerHTML = `<span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span><h3>${m.name}</h3><p class="mode-meta">${m.info}</p><p>${m.desc}</p>`;
     const btn = document.createElement("button");
     btn.className = "btn small";
     btn.textContent = "Jogar";
@@ -273,6 +276,16 @@ $("#btn-start-now").addEventListener("click", () => startGame("rapida"));
 
 // ---------- usuário / conta ----------
 let heartbeatId = null;
+function doLogout() {
+  return api("/api/logout", "POST").catch(() => {}).finally(() => {
+    if (heartbeatId) { clearInterval(heartbeatId); heartbeatId = null; }
+    state.user = null; state.progress = null; state.hero = null; state.daily = null;
+    renderUserbox();
+    renderAccountArea();
+    updateHomeGuestNote();
+    showView("home");
+  });
+}
 async function refreshMe() {
   try {
     state.user = await api("/api/me");
@@ -285,7 +298,7 @@ async function refreshMe() {
     const btn = document.createElement("button");
     btn.className = "btn ghost small";
     btn.textContent = "Sair";
-    btn.addEventListener("click", async () => { await api("/api/logout", "POST"); if (heartbeatId) { clearInterval(heartbeatId); heartbeatId = null; } state.user = null; state.progress = null; renderUserbox(); showView("home"); });
+    btn.addEventListener("click", () => doLogout());
     box.append(span, btn);
     try {
       const p = await api("/api/progress");
@@ -319,10 +332,11 @@ let authMode = "login";
 function openAuth(mode) {
   authMode = mode;
   $("#auth-title").textContent = mode === "login" ? "Entrar" : "Criar conta";
-  $("#auth-submit").textContent = mode === "login" ? "Entrar" : "Criar conta";
+  $("#auth-submit").textContent = mode === "login" ? "Entrar" : "Criar minha conta";
   $("#auth-switch").textContent = mode === "login" ? "Criar conta" : "Já tenho conta";
   $("#auth-error").textContent = "";
   $("#auth-display-wrap").style.display = mode === "register" ? "block" : "none";
+  $("#auth-rules").style.display = mode === "register" ? "block" : "none";
   $("#auth-modal").classList.add("show");
   $("#auth-user").focus();
 }
@@ -333,6 +347,12 @@ $("#auth-submit").addEventListener("click", async () => {
   const password = $("#auth-pass").value;
   const err = $("#auth-error");
   err.textContent = "";
+  if (authMode === "register") {
+    // Regras mostradas antes do envio; valida localmente para não esperar o servidor.
+    if (username.length < 3 || username.length > 20) { err.textContent = "O nome de usuário precisa ter de 3 a 20 caracteres."; return; }
+    if (!/^[A-Za-z0-9_.-]+$/.test(username)) { err.textContent = "Use apenas letras, números, ponto, traço e sublinhado."; return; }
+    if (password.length < 6) { err.textContent = "A senha precisa ter ao menos 6 caracteres."; return; }
+  }
   try {
     if (authMode === "register") {
       const displayName = $("#auth-display").value.trim();
@@ -356,19 +376,120 @@ $("#auth-submit").addEventListener("click", async () => {
     }
     $("#auth-modal").classList.remove("show");
     await refreshMe();
+    // Atualiza a tela de Conta na hora, sem esperar outra navegação.
+    renderAccountArea();
+    renderHome();
+    updateHomeGuestNote();
     showView("home");
   } catch (e) { err.textContent = e.message; }
 });
 
-function renderAccountArea() {
+async function renderAccountArea() {
   const el = $("#account-area");
   if (!el) return;
-  el.innerHTML = state.user
-    ? `<p>Logado como <b>${state.user.displayName || state.user.username}</b>${state.user.displayName ? ` (${state.user.username})` : ""}. Seu progresso fica salvo na conta e continua em qualquer aparelho.</p>`
-    : `<p>Você está jogando como <b>convidado</b>. Seu progresso fica só neste aparelho. Crie uma conta para guardá-lo e continuar em qualquer lugar.</p><div class="row" style="margin-top:10px"><button class="btn small" id="btn-open-auth">Entrar / Criar conta</button></div>`;
-  const b = $("#btn-open-auth");
-  if (b) b.addEventListener("click", () => openAuth("login"));
+  const summaryEl = $("#account-summary");
+  const pwCard = $("#account-password-card");
+  const delCard = $("#account-delete-card");
+  // Reseta o formulário de exclusão a cada render (o botão de confirmação volta ao estado inicial).
+  deleteArmed = false;
+  const delBtn = $("#btn-delete");
+  if (delBtn) delBtn.textContent = "Excluir minha conta";
+  const delWarn = $("#del-warn");
+  if (delWarn) delWarn.textContent = "";
+  const delErr = $("#del-error");
+  if (delErr) delErr.textContent = "";
+  const delPw = $("#del-password");
+  if (delPw) delPw.value = "";
+  const pwErr = $("#pw-error");
+  if (pwErr) pwErr.textContent = "";
+  const pwOk = $("#pw-ok");
+  if (pwOk) pwOk.textContent = "";
+
+  if (!state.user) {
+    el.innerHTML = `<p>Você está jogando como <b>convidado</b>. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.</p><div class="row" style="margin-top:10px"><button class="btn small" id="btn-open-auth">Entrar / Criar conta</button></div>`;
+    const b = $("#btn-open-auth");
+    if (b) b.addEventListener("click", () => openAuth("login"));
+    const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
+    const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
+    if (summaryEl) summaryEl.innerHTML = `<div class="stats">
+      <div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div>
+      <div class="stat"><b>${best}</b><span>Melhor PPM</span></div></div>
+      <p class="small muted">Crie uma conta para guardar esse progresso e continuar em qualquer aparelho.</p>`;
+    if (pwCard) pwCard.hidden = true;
+    if (delCard) delCard.hidden = true;
+    return;
+  }
+
+  el.innerHTML = `<p>Logado como <b>${state.user.displayName || state.user.username}</b>${state.user.displayName ? ` (${state.user.username})` : ""}. Seu progresso fica salvo na conta e continua em qualquer aparelho.</p>
+    <div class="row" style="margin-top:10px"><button class="btn ghost small" id="btn-account-logout">Sair</button></div>`;
+  const out = $("#btn-account-logout");
+  if (out) out.addEventListener("click", () => doLogout());
+
+  let p = state.progress;
+  if (!p) { try { p = state.progress = await api("/api/progress"); } catch { p = null; } }
+  if (summaryEl) {
+    summaryEl.innerHTML = p ? `<div class="stats">
+      <div class="stat"><b>${p.level}</b><span>Nível</span></div>
+      <div class="stat"><b>${p.xp}</b><span>XP total</span></div>
+      <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
+      <div class="stat"><b>${p.bestPpm}</b><span>Melhor PPM</span></div>
+      <div class="stat"><b>${p.streakDays} 🔥</b><span>${p.streakDays === 1 ? "Dia seguido" : "Dias seguidos"}</span></div>
+      <div class="stat"><b>${p.gold} 🪙</b><span>Ouro</span></div></div>`
+      : "<p class='muted'>Não foi possível carregar seu progresso agora.</p>";
+  }
+  if (pwCard) pwCard.hidden = false;
+  if (delCard) delCard.hidden = false;
 }
+
+// ---------- trocar senha / excluir conta ----------
+let deleteArmed = false;
+$("#form-password").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const current = $("#pw-current").value;
+  const next = $("#pw-new").value;
+  const confirm = $("#pw-confirm").value;
+  const err = $("#pw-error");
+  const ok = $("#pw-ok");
+  err.textContent = ""; ok.textContent = "";
+  if (next.length < 6) { err.textContent = "A nova senha precisa ter ao menos 6 caracteres."; return; }
+  if (next !== confirm) { err.textContent = "A confirmação não é igual à nova senha."; return; }
+  try {
+    await api("/api/account/password", "POST", { currentPassword: current, newPassword: next });
+    ok.textContent = "Senha alterada com sucesso! Suas outras sessões foram encerradas.";
+    e.target.reset();
+  } catch (ex) { err.textContent = ex.message; }
+});
+$("#form-delete").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pw = $("#del-password").value;
+  const err = $("#del-error");
+  const warn = $("#del-warn");
+  err.textContent = "";
+  if (!pw) { err.textContent = "Informe a sua senha para confirmar a exclusão."; return; }
+  const btn = $("#btn-delete");
+  if (!deleteArmed) {
+    deleteArmed = true;
+    btn.textContent = "Confirmar exclusão definitiva";
+    warn.textContent = "Esta ação apaga sua conta e todo o progresso para sempre. Toque novamente para confirmar.";
+    return;
+  }
+  try {
+    await api("/api/account", "DELETE", { password: pw });
+    deleteArmed = false;
+    if (heartbeatId) { clearInterval(heartbeatId); heartbeatId = null; }
+    state.user = null; state.progress = null; state.hero = null; state.daily = null;
+    renderUserbox();
+    renderAccountArea();
+    updateHomeGuestNote();
+    showToast("Conta excluída.");
+    showView("home");
+  } catch (ex) {
+    err.textContent = ex.message;
+    deleteArmed = false;
+    btn.textContent = "Excluir minha conta";
+    warn.textContent = "";
+  }
+});
 
 // ---------- motor do jogo ----------
 const game = {
@@ -429,13 +550,13 @@ function updateHud() {
   let timeHtml = "";
   if (game.duration) {
     const left = Math.max(0, game.duration - Math.floor(nowElapsed() / 1000));
-    timeHtml = `<span>⏱ <b>${left}s</b></span>`;
+    timeHtml = `<span class="hud-item">⏱ <b>${left}s</b></span>`;
   } else {
-    timeHtml = `<span>⏱ <b>${(nowElapsed() / 1000).toFixed(1)}s</b></span>`;
+    timeHtml = `<span class="hud-item">⏱ <b>${(nowElapsed() / 1000).toFixed(1)}s</b></span>`;
   }
   const ppm = currentPpm();
-  const livesHtml = game.mode === "caindo" && game.falling ? `<span>❤️ Vidas: <b>${game.falling.lives}</b></span>` : "";
-  $("#hud").innerHTML = `${timeHtml}${livesHtml}<span>PPM: <b>${ppm}</b></span><span>Acertos: <b>${game.correct}</b></span><span>Erros: <b>${game.errors}</b></span><span>Precisão: <b>${accuracy()}%</b></span>`;
+  const livesHtml = game.mode === "caindo" && game.falling ? `<span class="hud-item">❤️ Vidas: <b>${game.falling.lives}</b></span>` : "";
+  $("#hud").innerHTML = `${timeHtml}${livesHtml}<span class="hud-item">PPM: <b>${ppm}</b></span><span class="hud-item">Acertos: <b>${game.correct}</b></span><span class="hud-item">Erros: <b>${game.errors}</b></span><span class="hud-item">Precisão: <b>${accuracy()}%</b></span>`;
   const seal = $("#hardcore-seal");
   if (state.settings.hardcore) {
     seal.innerHTML = `<span class="seal">🔥 HARDCORE — frases perfeitas seguidas: ${state.settings.hardcoreStreak}/3</span>`;
@@ -506,8 +627,9 @@ async function startGame(mode) {
       state.hero = { gold: gh.gold, potions: 0, weaponLevel: 0, armorLevel: 0, heroLevel: gh.heroLevel, heroXp: gh.heroXp };
     }
   }
+  stopGame(); // limpa partida anterior e qualquer contagem em andamento
   Object.assign(game, {
-    mode, running: true, paused: false, correct: 0, errors: 0, errorKeys: {},
+    mode, running: false, paused: false, correct: 0, errors: 0, errorKeys: {},
     startTime: 0, elapsed: 0, phrasesDone: 0, rpg: null, falling: null,
     duration: mode === "tempo" ? 60 : mode === "rapida" ? 30 : mode === "caindo" ? 90 : 0,
     usedPhrases: new Set(),
@@ -523,16 +645,49 @@ async function startGame(mode) {
     : mode === "teclas" ? "Frases montadas com as letras que você mais erra: " + (selectedKeys().join(", ") || "jogue algumas partidas para descobrir") + "."
     : state.settings.hardcore ? "Modo Hardcore ativo: não é possível apagar. 3 frases perfeitas seguidas desativam o modo."
     : "Digite o texto. O teclado do celular funciona de verdade: uma letra por vez.";
-  $("#btn-pause").style.display = "inline-block"; // pause available in every mode
+  $("#btn-pause").style.display = "inline-block"; // pause disponível em todos os modos
   $("#btn-pause").textContent = "⏸ Pausar";
   showView("play");
   setPhrase(nextPhraseForMode());
   if (mode === "rpg") initRpg();
-  if (mode === "caindo") initFalling();
-  startTimer(); // clock starts when the match starts, for every mode (live & final PPM share nowElapsed())
   updateHud();
-  game.timerId = setInterval(tick, 200);
-  setTimeout(() => input.focus(), 50);
+  // Contagem regressiva "3, 2, 1" antes de TODA partida: o relógio e o PPM
+  // só começam a contar depois dela, e o nome do modo fica visível.
+  runCountdown(MODES.find((m) => m.id === mode).name, () => {
+    game.running = true;
+    startTimer();
+    if (mode === "caindo") initFalling();
+    game.timerId = setInterval(tick, 200);
+    setTimeout(() => input.focus(), 50);
+  });
+}
+
+// Contagem regressiva antes da partida. O `token` cancela contagens antigas
+// (sair no meio da contagem, começar outra partida).
+let countdownToken = 0;
+function runCountdown(modeName, done) {
+  const token = ++countdownToken;
+  const overlay = $("#countdown");
+  $("#countdown-mode").textContent = modeName;
+  overlay.hidden = false;
+  $("#btn-pause").disabled = true;
+  const steps = ["3", "2", "1"];
+  let i = 0;
+  const show = () => {
+    if (token !== countdownToken) return;
+    if (i >= steps.length) {
+      overlay.hidden = true;
+      $("#btn-pause").disabled = false;
+      done();
+      return;
+    }
+    const num = $("#countdown-num");
+    num.textContent = steps[i];
+    num.classList.remove("pop"); void num.offsetWidth; num.classList.add("pop");
+    i++;
+    setTimeout(show, 700);
+  };
+  show();
 }
 
 function tick() {
@@ -554,6 +709,11 @@ $("#btn-pause").addEventListener("click", pauseGame);
 $("#btn-quit").addEventListener("click", () => { stopGame(); showView("home"); });
 function stopGame() {
   game.running = false;
+  countdownToken++; // cancela qualquer contagem regressiva em andamento
+  const overlay = $("#countdown");
+  if (overlay) overlay.hidden = true;
+  const pauseBtn = $("#btn-pause");
+  if (pauseBtn) pauseBtn.disabled = false;
   clearInterval(game.timerId);
   cancelAnimationFrame(game.rafId || 0);
   document.body.classList.remove("hardcore-playing");
@@ -561,6 +721,7 @@ function stopGame() {
 
 // Bloqueia apagar no Hardcore.
 input.addEventListener("keydown", (e) => {
+  if (!game.running || game.paused) return; // fora da partida (inclusive na contagem) nada aqui vale
   if (state.settings.hardcore && (e.key === "Backspace" || e.key === "Delete")) {
     e.preventDefault();
     showWarn("⚠️ Modo Hardcore: não é possível apagar o que foi digitado.");
@@ -929,6 +1090,9 @@ async function endGame() {
     ? "🏆 Conquista desbloqueada: " + ach.map((a) => a.name).join(", ")
     : (rpgWon ? "👑 Você derrotou os 3 monstros e venceu a Aventura RPG!" : "");
   $("#btn-again").disabled = game.mode === "diario"; // daily cannot be replayed today (4b)
+  $("#res-daily-note").textContent = game.mode === "diario"
+    ? "Você já completou o desafio de hoje. Volte amanhã!"
+    : "";
   $("#btn-again").onclick = () => startGame(game.mode);
   $("#btn-share").onclick = () => shareResult(ppm, acc, stars, xp);
   $("#btn-home").onclick = () => showView("home");
@@ -953,7 +1117,7 @@ async function renderProgress() {
   let p = state.progress;
   if (state.user && !p) { try { p = state.progress = await api("/api/progress"); } catch { /* */ } }
   if (!p) {
-    lead.textContent = "Você está jogando como convidado. Crie uma conta para salvar o progresso e vê-lo aqui.";
+    lead.textContent = "Você está jogando como convidado. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.";
     const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
     const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
     stats.innerHTML = `<div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div>`;
@@ -964,7 +1128,7 @@ async function renderProgress() {
     renderHeroSummary();
     return;
   }
-  lead.textContent = `Nível ${p.level} · ${p.xp} XP · sequência de ${p.streakDays} dia(s).`;
+  lead.textContent = `Nível ${p.level} · ${p.xp} XP · sequência de ${p.streakDays} ${p.streakDays === 1 ? "dia" : "dias"}.`;
   stats.innerHTML = `
     <div class="stat"><b>${p.level}</b><span>Nível</span></div>
     <div class="stat"><b>${p.xp}</b><span>XP total</span></div>
@@ -1011,7 +1175,7 @@ function drawChart(history) {
   const pts = history.slice(-30);
   const max = Math.max(60, ...pts.map((h) => h.ppm));
   const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent") || "#a9d6e5";
-  const padL = 48, padB = 24, padT = 12, padR = 10;
+  const padL = 48, padB = 24, padT = 12, padR = 40; // folga à direita para o último rótulo não ser cortado
   const plotH = c.height - padT - padB;
   const yFor = (v) => c.height - padB - (v / max) * plotH;
   const xFor = (i) => padL + (i * (c.width - padL - padR)) / Math.max(1, pts.length - 1);
@@ -1027,19 +1191,45 @@ function drawChart(history) {
   ctx.strokeStyle = accent.trim(); ctx.lineWidth = 2; ctx.beginPath();
   pts.forEach((h, i) => { const x = xFor(i), y = yFor(h.ppm); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
   ctx.stroke();
-  // X-axis date labels: first / middle / last.
-  const labelFor = (h, i) => (h.date ? String(h.date).slice(5) : "Partida " + (i + 1));
+  // X-axis date labels: first / middle / last, curto (MM-DD) e alinhado para
+  // dentro do gráfico — o primeiro à esquerda, o último à direita.
+  const labelFor = (h, i) => (h.date ? String(h.date).slice(5, 10) : "Partida " + (i + 1));
   const idxs = pts.length === 1 ? [0] : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
-  ctx.textAlign = "center";
-  idxs.forEach((i) => ctx.fillText(labelFor(pts[i], i), xFor(i), c.height - 6));
+  idxs.forEach((i, k) => {
+    ctx.textAlign = k === 0 ? "left" : k === idxs.length - 1 ? "right" : "center";
+    let x = xFor(i);
+    if (k === 0) x = Math.max(x, padL);
+    if (k === idxs.length - 1) x = Math.min(x, c.width - 4);
+    ctx.fillText(labelFor(pts[i], i), x, c.height - 6);
+  });
 }
 
 // ---------- ranking ----------
 async function renderRanking() {
   const body = $("#ranking-body");
+  const actions = $("#ranking-actions");
   try {
     const { ranking } = await api("/api/ranking");
-    if (!ranking.length) { body.innerHTML = "<p class='muted'>O ranking ainda está vazio. Seja o primeiro a jogar e aparecer aqui!</p>"; return; }
+    if (!ranking.length) {
+      body.innerHTML = "<p class='muted'>O ranking ainda está vazio. Seja o primeiro a jogar e aparecer aqui!</p>";
+      if (actions) {
+        actions.innerHTML = "";
+        const play = document.createElement("button");
+        play.className = "btn";
+        play.textContent = "Jogar agora";
+        play.addEventListener("click", () => showView("home"));
+        actions.appendChild(play);
+        if (!state.user) {
+          const create = document.createElement("button");
+          create.className = "btn ghost";
+          create.textContent = "Criar conta para aparecer no ranking";
+          create.addEventListener("click", () => openAuth("register"));
+          actions.appendChild(create);
+        }
+      }
+      return;
+    }
+    if (actions) actions.innerHTML = "";
     body.innerHTML = `<table class="rank"><thead><tr><th>#</th><th>Jogador</th><th>Melhor PPM</th><th>Nível</th><th>Partidas</th><th>XP</th></tr></thead><tbody>` +
       ranking.map((r) => `<tr class="${state.user && r.username === state.user.username ? "me" : ""}"><td>${r.position}</td><td><span class="${r.online ? "online-dot" : "offline-dot"}"></span>${r.username}${r.online ? " (on-line)" : ""}</td><td>${r.bestPpm}</td><td>${r.level}</td><td>${r.matches}</td><td>${r.xp}</td></tr>`).join("") + "</tbody></table>";
   } catch { body.innerHTML = "<p class='muted'>Não foi possível carregar o ranking agora.</p>"; }
@@ -1059,15 +1249,9 @@ function renderSettings() {
   const sel = $("#set-sound");
   sel.innerHTML = SOUNDS.map((s) => `<option value="${s.id}" ${state.settings.sound === s.id ? "selected" : ""}>${s.name}</option>`).join("");
   sel.onchange = () => { state.settings.sound = sel.value; persistSettings(); };
-  const previews = $("#sound-previews");
-  previews.innerHTML = "";
-  for (const s of SOUNDS) {
-    const b = document.createElement("button");
-    b.className = "btn ghost small";
-    b.textContent = "▶ " + s.name;
-    b.addEventListener("click", () => { const old = state.settings.sound; state.settings.sound = s.id; playKeySound(true); state.settings.sound = old; });
-    previews.appendChild(b);
-  }
+  // Um único controle de som: o seletor acima. O botão só ouve o som escolhido.
+  const previewBtn = $("#btn-sound-preview");
+  if (previewBtn) previewBtn.onclick = () => { playKeySound(true); };
   const vol = $("#set-volume");
   vol.value = state.settings.volume;
   vol.onchange = () => { state.settings.volume = vol.value; persistSettings(); };
