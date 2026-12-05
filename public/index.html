@@ -84,11 +84,18 @@
       <p class="countdown-hint">Prepare-se… o tempo só começa depois da contagem.</p>
     </div>
     <div id="rpg-panel"></div>
-    <div class="fall-area" id="fall-area" style="display:none"></div>
-    <div class="phrase" id="phrase" aria-label="Texto para digitar"></div>
-    <input id="type-input" class="type-input" type="text" placeholder="Toque aqui e digite…"
+    <div class="fall-area" id="fall-area" style="display:none">
+      <div class="fall-buffer" id="fall-buffer" hidden><span id="fall-buffer-text"></span><span class="fall-caret" aria-hidden="true"></span></div>
+    </div>
+    <!-- A frase É o campo de digitação: não há mais caixa de texto visível.
+         A digitação é capturada por um campo invisível (#type-input) e aparece
+         direto na frase (verde = certo, vermelho = errado). Toque na frase
+         para abrir o teclado do celular. -->
+    <div class="phrase" id="phrase" tabindex="0" role="textbox" aria-label="Texto para digitar — toque aqui e digite"></div>
+    <input id="type-input" class="type-input-hidden" type="text"
       autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-      aria-label="Campo de digitação">
+      aria-label="Captura de teclado">
+    <p class="type-hint" id="type-hint" hidden>👆 Toque na frase e comece a digitar</p>
     <div class="warn" id="warn">⚠️ Entrada recusada: digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado não contam.</div>
     <p class="small muted" id="play-hint"></p>
     <div id="hardcore-seal" style="margin-top:10px"></div>
@@ -100,11 +107,12 @@
       <h1>Resultado</h1>
       <p class="muted" id="res-subtitle"></p>
       <div class="stars" id="res-stars">★★★</div>
+      <p id="res-stars-criteria"></p>
       <div class="stats">
         <div class="stat"><b id="res-ppm">0</b><span>PPM</span></div>
         <div class="stat"><b id="res-acc">0%</b><span>Precisão</span></div>
         <div class="stat"><b id="res-time">0s</b><span>Tempo</span></div>
-        <div class="stat"><b id="res-xp">0</b><span>XP ganho</span></div>
+        <div class="stat"><b id="res-xp">0</b><span id="res-xp-label">XP da conta</span></div>
       </div>
       <p class="muted" id="res-ppm-explain"></p>
       <p id="res-achievements"></p>
@@ -124,6 +132,7 @@
       <h1 id="rpg-end-title">Vitória!</h1>
       <p class="muted" id="rpg-end-sub"></p>
       <div class="stars" id="rpg-end-stars">★★★</div>
+      <p id="rpg-end-stars-criteria"></p>
       <div class="stats">
         <div class="stat"><b id="rpg-end-damage">0</b><span>Dano causado</span></div>
         <div class="stat"><b id="rpg-end-crits">0</b><span>Críticos</span></div>
@@ -131,10 +140,13 @@
         <div class="stat"><b id="rpg-end-acc">0%</b><span>Precisão</span></div>
         <div class="stat"><b id="rpg-end-ppm">0</b><span>PPM</span></div>
         <div class="stat"><b id="rpg-end-time">0s</b><span>Tempo</span></div>
-        <div class="stat"><b id="rpg-end-xp">0</b><span>XP ganho</span></div>
+        <div class="stat"><b id="rpg-end-xp">0</b><span>XP do herói</span></div>
         <div class="stat"><b id="rpg-end-gold">0 🪙</b><span>Ouro ganho</span></div>
         <div class="stat"><b id="rpg-end-defeated">0/3</b><span>Monstros</span></div>
+        <div class="stat"><b id="rpg-end-hero-level">1</b><span>Nível do herói</span></div>
+        <div class="stat" id="rpg-end-account-xp-stat"><b id="rpg-end-account-xp">…</b><span>XP da conta</span></div>
       </div>
+      <p class="small muted" id="rpg-end-save-note" style="margin-top:10px"></p>
       <div class="row" style="justify-content:center; margin-top:14px">
         <button class="btn" id="btn-rpg-again">⚔️ Jogar novamente</button>
         <button class="btn ghost" id="btn-rpg-ranking">🏆 Ver ranking</button>
@@ -174,7 +186,7 @@
   <!-- RANKING -->
   <section class="view" id="view-ranking">
     <h1>Ranking</h1>
-    <p class="lead">Somente jogadores reais, ordenados pelo melhor PPM e depois pelo XP total. O ponto verde indica quem está on-line agora (atividade nos últimos 3 minutos).</p>
+    <p class="lead">Somente jogadores reais, ordenados pelo melhor PPM e depois pelo XP da conta. O ponto verde indica quem está on-line agora (atividade nos últimos 3 minutos).</p>
     <div class="card"><div id="ranking-body">Carregando…</div><div class="row" id="ranking-actions" style="margin-top:14px"></div></div>
   </section>
 
@@ -184,12 +196,12 @@
     <p class="lead">O Mestre da Digitação treina sua velocidade e sua precisão no teclado — no computador ou no celular.</p>
     <div class="card">
       <h2 style="margin-top:0">O básico</h2>
-      <p>Uma frase aparece na tela e você deve digitá-la <b>letra por letra</b> no campo abaixo. As letras certas ficam verdes e as erradas ficam vermelhas. Ao terminar a frase, uma nova aparece — exceto no Clássico e no Desafio Diário, que terminam ao fim de uma frase.</p>
-      <p class="muted">No celular, o teclado de verdade funciona: toque no campo e digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado são recusados e não contam — veja a dica de teclado nas Configurações para desligar as sugestões.</p>
+      <p>Uma frase aparece na tela e você deve digitá-la <b>letra por letra, direto na frase</b> — toque nela e digite. As letras certas ficam verdes e as erradas ficam vermelhas. Ao terminar a frase, uma nova aparece — exceto no Clássico e no Desafio Diário, que terminam ao fim de uma frase. Se errar uma letra, dá para apagar com Backspace e corrigir (menos no modo Hardcore).</p>
+      <p class="muted">No celular, o teclado de verdade funciona: toque na frase e digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado são recusados e não contam — veja a dica de teclado nas Configurações para desligar as sugestões.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Pontuação: PPM, precisão, estrelas e XP</h2>
-      <p><b>PPM</b> significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é 38 PPM. <b>Precisão</b> é a porcentagem de letras certas. Ao fim da partida você ganha de 1 a 3 <b>estrelas</b> e <b>XP</b> para subir de nível — jogue vários dias seguidos para manter sua sequência.</p>
+      <p><b>PPM</b> significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é 38 PPM. <b>Precisão</b> é a porcentagem de letras certas. Ao fim da partida você ganha de 1 a 3 <b>estrelas</b> e <b>XP da conta</b> para subir o nível da conta — jogue vários dias seguidos para manter sua sequência.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Os modos</h2>
@@ -201,7 +213,7 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Aventura RPG</h2>
-      <p>Cada letra certa ataca o monstro (6 de dano) e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrote os 3 monstros para vencer. Derrotar um monstro dá <b>40 de ouro</b> e de <b>45 a 75 XP</b>, e recupera 10 de vida. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
+      <p>Cada letra certa ataca o monstro (6 de dano) e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrote os 3 monstros para vencer. Derrotar um monstro dá <b>40 de ouro</b> e de <b>45 a 75 XP do herói</b>, e recupera 10 de vida. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Dica de teclado</h2>
@@ -370,7 +382,7 @@
     <h2>⚔️ Aventura RPG</h2>
     <p>Você vai batalhar contra <b>3 monstros em sequência</b> — Rato da Caverna (280 de vida), Goblin Trapaceiro (420) e Dragão das Sombras (600). Cada letra certa ataca o monstro (6 de dano, mais com a arma) e cada erro faz o monstro contra-atacar você.</p>
     <p>A cada <b>12 acertos seguidos</b> você dá um <b>golpe crítico</b> com dano multiplicado — e o crítico fica mais forte conforme o nível da sua arma. Completar uma frase inteira dá um golpe bônus no monstro, que também cresce com a arma.</p>
-    <p>Derrotar um monstro dá de <b>45 a 75 XP</b>, <b>40 de ouro</b> e recupera <b>10 de vida</b>. Use o ouro na <b>Loja do herói</b> para melhorar a arma, a armadura e comprar <b>poções</b> (+30 de vida) — a loja também aparece entre as lutas, na tela de recompensa. Subir de nível aumenta sua vida máxima.</p>
+    <p>Derrotar um monstro dá de <b>45 a 75 XP do herói</b>, <b>40 de ouro</b> e recupera <b>10 de vida</b>. Use o ouro na <b>Loja do herói</b> para melhorar a arma, a armadura e comprar <b>poções</b> (+30 de vida) — a loja também aparece entre as lutas, na tela de recompensa. Subir de nível aumenta sua vida máxima. Ao fim da aventura você também ganha XP da conta.</p>
     <p class="muted">Derrote os 3 monstros para vencer. Se sua vida chegar a zero, a batalha termina.</p>
     <div class="row" style="margin-top:16px">
       <button class="btn" id="btn-rpg-start">Entrar na batalha</button>

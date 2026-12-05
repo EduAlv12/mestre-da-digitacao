@@ -59,6 +59,31 @@ function addHeroXp(hero, xp) {
   }
   return hero;
 }
+
+// ---------- estrelas: os mesmos critérios do servidor (starsFor) ----------
+// 3★: precisão ≥ 95% e PPM ≥ 50 · 2★: precisão ≥ 85% e PPM ≥ 30 · 1★: abaixo.
+// Na derrota da Aventura RPG não há estrelas (0), mesmo com boa precisão.
+function starCriteriaText() {
+  return "3★: precisão ≥ 95% e PPM ≥ 50 · 2★: precisão ≥ 85% e PPM ≥ 30 · 1★: abaixo disso";
+}
+function starsExplanation(stars, acc, ppm, won) {
+  if (won === false) return "Derrota: nenhuma estrela — vença os 3 monstros para ganhar estrelas.";
+  if (stars >= 3) return `3 estrelas! Você fez ${acc}% de precisão e ${ppm} PPM — acima dos mínimos.`;
+  if (stars === 2) {
+    const falta = [];
+    if (acc < 95) falta.push(`precisão ${acc}% (precisa de ≥ 95%)`);
+    if (ppm < 50) falta.push(`${ppm} PPM (precisa de ≥ 50)`);
+    return `2 estrelas — para 3★ faltou: ${falta.join(" e ")}.`;
+  }
+  const falta = [];
+  if (acc < 85) falta.push(`precisão ${acc}% (precisa de ≥ 85%)`);
+  if (ppm < 30) falta.push(`${ppm} PPM (precisa de ≥ 30)`);
+  return `1 estrela — para 2★ faltou: ${falta.join(" e ")}.`;
+}
+function renderStarCriteria(el, stars, acc, ppm, won) {
+  if (!el) return;
+  el.innerHTML = `<p class="small muted" style="margin-top:10px"><b>Como ganhar estrelas:</b> ${starCriteriaText()}</p><p class="small" style="margin-top:4px">${starsExplanation(stars, acc, ppm, won)}</p>`;
+}
 function newAdventureId() {
   try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch { /* fallback abaixo */ }
   return "adv-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
@@ -403,8 +428,10 @@ $("#auth-submit").addEventListener("click", async () => {
     }
     $("#auth-modal").classList.remove("show");
     await refreshMe();
-    // Atualiza a tela de Conta na hora, sem esperar outra navegação.
-    renderAccountArea();
+    // Atualiza a tela de Conta na hora, sem esperar outra navegação — e
+    // espera o resumo terminar de carregar, para a Conta nunca abrir com
+    // o texto de convidado logo depois de entrar ou criar a conta.
+    await renderAccountArea();
     renderHome();
     updateHomeGuestNote();
     showView("home");
@@ -455,9 +482,16 @@ async function renderAccountArea() {
   let p = state.progress;
   if (!p) { try { p = state.progress = await api("/api/progress"); } catch { p = null; } }
   if (summaryEl) {
+    // As duas progressões aparecem juntas e com nomes distintos, para nunca
+    // se contradizerem: "XP da conta" é o XP das partidas (o que sobe o
+    // nível da conta); "XP do herói" é o XP de RPG por monstro derrotado
+    // (o que sobe o nível do herói). Ex.: vitória no RPG dá +180 XP do
+    // herói (45+60+75, herói Nível 2) e +95 XP da conta (conta Nível 1).
     summaryEl.innerHTML = p ? `<div class="stats">
-      <div class="stat"><b>${p.level}</b><span>Nível</span></div>
-      <div class="stat"><b>${p.xp}</b><span>XP total</span></div>
+      <div class="stat"><b>${p.level}</b><span>Nível da conta</span></div>
+      <div class="stat"><b>${p.xp}</b><span>XP da conta</span></div>
+      <div class="stat"><b>${p.heroLevel ?? 1}</b><span>Nível do herói</span></div>
+      <div class="stat"><b>${p.heroXp ?? 0}/${heroLevelNeed(p.heroLevel ?? 1)}</b><span>XP do herói</span></div>
       <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
       <div class="stat"><b>${p.bestPpm}</b><span>Melhor PPM</span></div>
       <div class="stat"><b>${p.streakDays} 🔥</b><span>${p.streakDays === 1 ? "Dia seguido" : "Dias seguidos"}</span></div>
@@ -527,6 +561,8 @@ const game = {
   timerId: null, rafId: null,
   phrasesDone: 0, phraseHadError: false,
   rpg: null, falling: null, duration: 0,
+  composing: false, // composição de acento em andamento (tecla morta)
+  hasTyped: false, // já digitou algo nesta partida (some a dica "toque aqui")
 };
 
 const input = $("#type-input");
@@ -630,10 +666,40 @@ function selectedKeys() {
 function setPhrase(text) {
   game.phrase = text;
   game.idx = 0;
-  game.prevValue = "";
-  input.value = "";
+  clearCapture();
   game.phraseHadError = false;
+  // O dano por letra é por frase: nova frase, novo registro.
+  if (game.rpg) { game.rpg.charDamage = []; game.rpg.charCrit = []; }
   renderPhrase();
+}
+
+// Limpa por completo o campo invisível de captura: nenhum caractere pode
+// sobrar de uma frase para a outra (nem aparecer numa tela de recompensa).
+function clearCapture() {
+  input.value = "";
+  game.prevValue = "";
+}
+
+// Dica "toque na frase e comece a digitar": aparece no início da partida
+// (exceto em Palavras que Caem, onde a frase fica escondida) e some na
+// primeira tecla digitada.
+function showTypeHint() {
+  const h = $("#type-hint");
+  if (h) h.hidden = game.mode === "caindo";
+}
+function hideTypeHint() {
+  const h = $("#type-hint");
+  if (h) h.hidden = true;
+}
+
+// Mostrador do que está sendo digitado no modo Palavras que Caem (a frase
+// fica escondida nesse modo, então o texto digitado aparece na área de queda).
+function updateFallBuffer() {
+  const box = $("#fall-buffer");
+  const txt = $("#fall-buffer-text");
+  if (!box || !txt) return;
+  txt.textContent = input.value;
+  box.hidden = game.mode !== "caindo";
 }
 
 async function startGame(mode) {
@@ -659,7 +725,7 @@ async function startGame(mode) {
     mode, running: false, paused: false, correct: 0, errors: 0, errorKeys: {},
     startTime: 0, elapsed: 0, phrasesDone: 0, rpg: null, falling: null,
     duration: mode === "tempo" ? 60 : mode === "rapida" ? 30 : mode === "caindo" ? 90 : 0,
-    usedPhrases: new Set(),
+    usedPhrases: new Set(), composing: false, hasTyped: false,
   });
   $("#play-title").textContent = MODES.find((m) => m.id === mode).name;
   $("#fall-area").style.display = mode === "caindo" ? "block" : "none";
@@ -671,11 +737,13 @@ async function startGame(mode) {
     : mode === "rpg" ? "Cada letra certa ataca o monstro. Cada erro deixa o monstro contra-atacar. Vença os 3 monstros!"
     : mode === "teclas" ? "Frases montadas com as letras que você mais erra: " + (selectedKeys().join(", ") || "jogue algumas partidas para descobrir") + "."
     : state.settings.hardcore ? "Modo Hardcore ativo: não é possível apagar. 3 frases perfeitas seguidas desativam o modo."
-    : "Digite o texto. O teclado do celular funciona de verdade: uma letra por vez.";
+    : "Toque na frase e digite o texto — uma letra por vez. O teclado do celular funciona de verdade.";
   $("#btn-pause").style.display = "inline-block"; // pause disponível em todos os modos
   $("#btn-pause").textContent = "⏸ Pausar";
   showView("play");
   setPhrase(nextPhraseForMode());
+  showTypeHint();
+  updateFallBuffer();
   if (mode === "rpg") initRpg();
   updateHud();
   // Contagem regressiva "3, 2, 1" antes de TODA partida: o relógio e o PPM
@@ -744,14 +812,44 @@ function stopGame() {
   clearInterval(game.timerId);
   cancelAnimationFrame(game.rafId || 0);
   document.body.classList.remove("hardcore-playing");
+  // Nada da partida pode ficar no campo de captura nem na tela.
+  clearCapture();
+  hideTypeHint();
+  const fb = $("#fall-buffer");
+  if (fb) fb.hidden = true;
 }
 
-// Bloqueia apagar no Hardcore.
+// A frase É o campo de digitação: tocar nela (ou na área de queda) abre o
+// teclado do celular e foca a captura invisível. O anel de foco aparece na
+// frase enquanto se digita.
+phraseEl.addEventListener("click", () => input.focus());
+phraseEl.addEventListener("focus", () => input.focus());
+$("#fall-area").addEventListener("click", () => input.focus());
+input.addEventListener("focus", () => {
+  phraseEl.classList.add("typing-focus");
+  $("#fall-area").classList.add("typing-focus");
+});
+input.addEventListener("blur", () => {
+  phraseEl.classList.remove("typing-focus");
+  $("#fall-area").classList.remove("typing-focus");
+});
+
+// Backspace/Delete apagam o último caractere digitado — exceto no Hardcore,
+// onde apagar continua bloqueado por desenho (com o aviso de sempre).
 input.addEventListener("keydown", (e) => {
   if (!game.running || game.paused) return; // fora da partida (inclusive na contagem) nada aqui vale
-  if (state.settings.hardcore && (e.key === "Backspace" || e.key === "Delete")) {
+  if (e.key === "Backspace" || e.key === "Delete") {
     e.preventDefault();
-    showWarn("⚠️ Modo Hardcore: não é possível apagar o que foi digitado.");
+    // eraseChar() bloqueia no Hardcore (com o aviso) e devolve false;
+    // o espelho do campo só é atualizado quando apagar de fato aconteceu.
+    if (eraseChar()) {
+      if (input.value.length > 0) {
+        input.value = input.value.slice(0, -1);
+        game.prevValue = input.value;
+      }
+      if (game.mode === "caindo") updateFallBuffer();
+    }
+    return;
   }
   if (game.mode === "caindo" && (e.key === " " || e.key === "Enter")) {
     e.preventDefault();
@@ -764,7 +862,25 @@ input.addEventListener("paste", (e) => {
   e.preventDefault();
   showWarn("⚠️ Entrada recusada: texto colado não conta. Digite uma letra por vez.");
 });
-input.addEventListener("input", () => {
+
+// Teclas mortas / acentos (ã, á, é…): enquanto o caractere está sendo
+// composto (compositionstart → compositionend), os eventos `input` chegam com
+// `isComposing` e NÃO valem como letra — a tecla morta sozinha não é um
+// caractere nem um erro. O caractere composto só é processado quando a
+// composição termina, como UMA tecla (no compositionend, quando o valor do
+// campo já é o caractere final).
+input.addEventListener("compositionstart", () => { game.composing = true; });
+input.addEventListener("compositionupdate", () => { game.composing = true; });
+input.addEventListener("compositionend", () => {
+  game.composing = false;
+  handleCaptureInput();
+});
+input.addEventListener("input", (e) => {
+  if (e.isComposing || game.composing) return; // composição em andamento: espera terminar
+  handleCaptureInput();
+});
+
+function handleCaptureInput() {
   if (!game.running || game.paused) { input.value = game.prevValue; return; }
   const val = input.value;
   if (val.length > game.prevValue.length + 1) {
@@ -773,19 +889,98 @@ input.addEventListener("input", () => {
     showWarn("⚠️ Entrada recusada: digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado não contam.");
     return;
   }
-  if (val.length < game.prevValue.length) { game.prevValue = val; return; } // apagou
+  if (val.length < game.prevValue.length) {
+    // Apagou (o Backspace do teclado do celular nem sempre dispara keydown):
+    // desfaz um caractere por caractere apagado. Se apagar for bloqueado
+    // (Hardcore), o valor do campo é restaurado — nada some.
+    const n = game.prevValue.length - val.length;
+    let erased = 0;
+    for (let k = 0; k < n; k++) { if (eraseChar()) erased++; else break; }
+    if (erased < n) input.value = game.prevValue;
+    else game.prevValue = val;
+    if (game.mode === "caindo") updateFallBuffer();
+    return;
+  }
   if (val.length === game.prevValue.length) return;
   const ch = val[val.length - 1];
   game.prevValue = val;
   if (!game.startTime) startTimer();
   if (game.mode === "caindo") { onFallingInput(); return; }
   processChar(ch);
-});
+}
+
+// Apaga o último caractere digitado e desfaz tudo o que ele causou:
+// desmarca a letra, volta o cursor, ajusta acertos/erros e, no RPG,
+// devolve ao monstro o dano daquela letra. Sem isso o jogador não
+// conseguiria corrigir um erro de digitação.
+function eraseChar() {
+  if (!game.running || game.paused) return false;
+  if (state.settings.hardcore) {
+    showWarn("⚠️ Modo Hardcore: não é possível apagar o que foi digitado.");
+    return false;
+  }
+  if (game.mode === "caindo") { updateFallBuffer(); return true; }
+  if (game.idx <= 0) return false;
+  const i = game.idx - 1;
+  const span = phraseEl.querySelector(`[data-i="${i}"]`);
+  const wasOk = span ? span.classList.contains("ok") : false;
+  const wasErr = span ? span.classList.contains("err") : false;
+  if (span) span.classList.remove("ok", "err", "space-err");
+  const nextSpan = phraseEl.querySelector(`[data-i="${game.idx}"]`);
+  if (nextSpan) nextSpan.classList.remove("current");
+  if (span) span.classList.add("current");
+  game.idx = i;
+  if (wasOk) {
+    game.correct = Math.max(0, game.correct - 1);
+    if (game.mode === "rpg") revertRpgDamage(i);
+  } else if (wasErr) {
+    game.errors = Math.max(0, game.errors - 1);
+    const key = (game.phrase[i] || "").toLowerCase();
+    if (key && game.errorKeys[key]) {
+      game.errorKeys[key] -= 1;
+      if (game.errorKeys[key] <= 0) delete game.errorKeys[key];
+    }
+    // O contra-ataque do monstro já aconteceu: apagar o erro não devolve
+    // a vida do herói (regra documentada em revertRpgDamage).
+  }
+  // "Teve erro nesta frase" passa a refletir só o que continua marcado.
+  game.phraseHadError = !!phraseEl.querySelector(".ch.err");
+  updateHud();
+  return true;
+}
+
+// Apagar uma letra certa desfaz EXATAMENTE o dano que ela causou (inclusive
+// crítico) — sem isso, apagar e redigitar farmaria dano. Apagar um erro NÃO
+// devolve a vida perdida no contra-ataque: o contra-ataque já aconteceu.
+// O maior combo da aventura é um recorde (só cresce): apagar não o reduz,
+// e redigitar só recria o mesmo combo — nada de XP, ouro ou PPM é ganho
+// com apagar + redigitar, porque contadores e dano voltam juntos.
+function revertRpgDamage(charIndex) {
+  const r = game.rpg;
+  if (!r || r.waitingReward) return;
+  const dmg = (r.charDamage && r.charDamage[charIndex]) || 0;
+  if (dmg > 0) {
+    r.monsterHp = Math.min(monster().hp, r.monsterHp + dmg);
+    r.damageDealt = Math.max(0, r.damageDealt - dmg);
+    r.killDamage = Math.max(0, r.killDamage - dmg);
+  }
+  if (r.charCrit && r.charCrit[charIndex]) {
+    r.crits = Math.max(0, r.crits - 1);
+    r.killCrits = Math.max(0, r.killCrits - 1);
+  }
+  // A letra apagada é sempre a última digitada, então o combo perde
+  // exatamente 1 passo.
+  r.combo = Math.max(0, r.combo - 1);
+  if (r.charDamage) r.charDamage[charIndex] = 0;
+  if (r.charCrit) r.charCrit[charIndex] = false;
+  renderRpgPanel();
+}
 
 function processChar(ch) {
-  const expected = game.phrase[game.idx];
+  const i = game.idx;
+  const expected = game.phrase[i];
   const ok = ch === expected;
-  markChar(game.idx, ok);
+  markChar(i, ok);
   if (ok) { game.correct++; playKeySound(true); }
   else {
     game.errors++;
@@ -801,7 +996,8 @@ function processChar(ch) {
     if (game.mode === "rpg") monsterCounterattack();
   }
   game.idx++;
-  if (game.mode === "rpg" && ok) heroAttack();
+  if (game.mode === "rpg" && ok) heroAttack(i);
+  if (!game.hasTyped) { game.hasTyped = true; hideTypeHint(); }
   updateHud();
   if (game.idx >= game.phrase.length) onPhraseComplete();
 }
@@ -847,7 +1043,9 @@ async function onPhraseComplete() {
 // ---------- Palavras que Caem ----------
 function initFalling() {
   const area = $("#fall-area");
-  area.innerHTML = "";
+  // Remove só as palavras caídas — o mostrador do buffer (#fall-buffer)
+  // fica dentro da área e NÃO pode ser apagado junto.
+  area.querySelectorAll(".fall-word").forEach((el) => el.remove());
   game.falling = { words: [], lives: 3, spawnAt: 0, last: performance.now() };
   const loop = (now) => {
     if (!game.running || game.mode !== "caindo") return;
@@ -892,6 +1090,7 @@ function onFallingInput() {
   const val = input.value.trim().toLowerCase();
   const w = game.falling.words.find((x) => x.text.toLowerCase() === val);
   if (w) tryDestroyWord(w);
+  updateFallBuffer();
 }
 function tryDestroyWord(found) {
   const val = input.value.trim().toLowerCase();
@@ -904,6 +1103,7 @@ function tryDestroyWord(found) {
   game.phrasesDone++;
   playKeySound(true);
   input.value = ""; game.prevValue = "";
+  updateFallBuffer();
   updateHud();
 }
 
@@ -919,6 +1119,9 @@ function initRpg() {
     // Estatísticas DESTA luta (zeradas a cada monstro) e totais da aventura.
     killDamage: 0, killCrits: 0, killBiggestCombo: 0, lastKill: null,
     adventureXp: 0, adventureGold: 0,
+    // Dano causado por cada letra da frase atual (índice → dano aplicado e
+    // se foi crítico): permite desfazer exatamente o dano ao apagar a letra.
+    charDamage: [], charCrit: [],
   };
   renderRpgPanel();
 }
@@ -926,7 +1129,7 @@ function monster() { return window.MONSTERS[game.rpg.monsterIdx]; }
 function monsterTaunt() { const m = monster(); return (m && m.taunt) || "Vou acabar com você!"; }
 function heroDamage() { const w = state.hero ? state.hero.weaponLevel : 0; return 6 + w * 3; }
 function monsterDamage() { const a = state.hero ? state.hero.armorLevel : 0; return Math.max(1, monster().damage - a); }
-function heroAttack() {
+function heroAttack(charIndex) {
   if (!game.running || !game.rpg || game.rpg.waitingReward) return;
   game.rpg.combo++;
   game.rpg.biggestCombo = Math.max(game.rpg.biggestCombo, game.rpg.combo);
@@ -934,9 +1137,16 @@ function heroAttack() {
   let dmg = heroDamage();
   let crit = false;
   if (game.rpg.combo > 0 && game.rpg.combo % 12 === 0) { dmg = Math.round(dmg * critMultiplier()); game.rpg.crits++; game.rpg.killCrits++; crit = true; }
+  // Dano aplicado de verdade: só o que sobrou da vida do monstro (sem o
+  // excesso do golpe final). Guardar o dano aplicado — e não o dano bruto —
+  // é o que permite desfazer exatamente esse dano se a letra for apagada.
+  const hpBefore = game.rpg.monsterHp;
   game.rpg.monsterHp = Math.max(0, game.rpg.monsterHp - dmg);
-  game.rpg.damageDealt += dmg;
-  game.rpg.killDamage += dmg;
+  const applied = hpBefore - game.rpg.monsterHp;
+  game.rpg.damageDealt += applied;
+  game.rpg.killDamage += applied;
+  game.rpg.charDamage[charIndex] = applied;
+  game.rpg.charCrit[charIndex] = crit;
   playBattleSound(crit ? "crit" : "attack");
   renderRpgPanel();
   if (game.rpg.monsterHp <= 0) onMonsterDefeated();
@@ -1014,6 +1224,23 @@ function updateRewardHeroDisplays() {
   }
 }
 
+// Atualiza TODOS os mostradores de ouro, poções e herói a partir do estado
+// fresco do herói, depois de qualquer compra ou uso de poção: a loja da
+// tela inicial, a das Configurações, a loja aberta na recompensa, os selos
+// da arena e o resumo do herói no Progresso. Antes, cada loja atualizava
+// só a si mesma — a loja que não foi usada ficava com ouro/poções antigos
+// (a da recompensa mostrava 40 🪙 / 0 poções depois de comprar 1 poção).
+async function refreshHeroDisplays() {
+  if (state.user) { try { state.hero = await api("/api/hero"); } catch { /* usa o estado atual */ } }
+  updateRewardHeroDisplays();
+  if (game.rpg && !game.rpg.waitingReward) renderRpgPanel();
+  const inline = $("#rpg-shop-inline");
+  if (inline && inline.style.display !== "none") await renderRpgShopInline();
+  await renderHomeShop();
+  await renderShop();
+  await renderHeroSummary();
+}
+
 async function onMonsterDefeated() {
   const r = game.rpg;
   if (!r || r.waitingReward) return; // uma recompensa por monstro
@@ -1026,6 +1253,10 @@ async function onMonsterDefeated() {
   playBattleSound("victory");
   phraseEl.style.display = "none";
   input.style.display = "none";
+  // Nada da frase pode sobrar no campo nem ficar focado na tela de recompensa.
+  input.blur();
+  clearCapture();
+  hideTypeHint();
   const pauseBtn = $("#btn-pause");
   if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausado"; }
   // Estatísticas DESTA luta, antes de zerar para o próximo monstro.
@@ -1082,7 +1313,7 @@ async function onMonsterDefeated() {
         <div class="stat"><b>${kill.crits}</b><span>Críticos</span></div>
         <div class="stat"><b>${kill.biggestCombo}</b><span>Maior combo</span></div>
         <div class="stat"><b>${accuracy()}%</b><span>Precisão até aqui</span></div>
-        <div class="stat"><b>+${xp} XP</b><span>Recompensa</span></div>
+        <div class="stat"><b>+${xp} XP</b><span>XP do herói</span></div>
         <div class="stat"><b>+${gold} 🪙</b><span>Ouro</span></div>
       </div>
       <div class="reward-hero">
@@ -1104,6 +1335,14 @@ async function onMonsterDefeated() {
       <div id="rpg-shop-inline" style="display:none; margin-top:12px"></div>
     </div>`;
   $("#btn-continue").addEventListener("click", () => {
+    const btn = $("#btn-continue");
+    if (!btn || btn.disabled) return; // segundo toque ignorado: um só avanço
+    // Resposta imediata ao toque: o botão mostra que foi pressionado na
+    // hora, antes de qualquer trabalho — a tela final aparece sem esperar
+    // a rede (endGame mostra o resultado primeiro e salva em segundo plano).
+    btn.disabled = true;
+    btn.classList.add("pressed");
+    if (last) btn.textContent = "⏳ Abrindo resultado…";
     r.waitingReward = false;
     game.paused = false;
     game.startTime = Date.now();
@@ -1138,9 +1377,12 @@ async function onMonsterDefeated() {
         state.hero.potions = gh.potions;
       }
       r.heroHp = Math.min(maxHeroHp(), r.heroHp + healed);
-      updateRewardHeroDisplays(); // só os mostradores — a tela de recompensa fica intacta
+      // Atualiza TODOS os mostradores (recompensa, loja aberta, selos,
+      // lojas da Início/Configurações e resumo do herói) — não só a tela
+      // de recompensa: a loja aberta antes mostrava a poção antiga.
+      await refreshHeroDisplays();
       showToast(`Poção usada! Vida: ${r.heroHp}/${maxHeroHp()}`);
-    } catch (e) { alert(e.message); updateRewardHeroDisplays(); }
+    } catch (e) { alert(e.message); await refreshHeroDisplays(); }
   });
   const shop = $("#btn-rpg-shop");
   if (shop) shop.addEventListener("click", () => {
@@ -1181,10 +1423,16 @@ async function buyShopItem(item) {
   saveGuestHero(h);
   state.hero = Object.assign({}, state.hero, h);
 }
-function bindShopButtons(container, afterBuy) {
+function bindShopButtons(container) {
   container.querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", async () => {
-    try { await buyShopItem(b.dataset.buy); if (afterBuy) afterBuy(); showToast("Compra realizada!"); }
-    catch (e) { alert(e.message); }
+    if (b.disabled) return; // segundo toque enquanto a compra processa
+    b.disabled = true;
+    try {
+      await buyShopItem(b.dataset.buy);
+      // Uma compra mexe em todos os mostradores de ouro/poções do jogo.
+      await refreshHeroDisplays();
+      showToast("Compra realizada!");
+    } catch (e) { alert(e.message); b.disabled = false; }
   }));
 }
 async function renderHomeShop() {
@@ -1198,7 +1446,7 @@ async function renderHomeShop() {
     h = Object.assign({}, loadGuestHero(), { shop: SHOP_COSTS });
   }
   el.innerHTML = shopItemsHtml(h);
-  bindShopButtons(el, () => renderHomeShop());
+  bindShopButtons(el);
 }
 // Loja entre as lutas: recria SÓ a caixa da loja e atualiza os mostradores
 // da tela de recompensa no lugar — o cartão de recompensa nunca é refeito (F10).
@@ -1212,10 +1460,7 @@ async function renderRpgShopInline() {
       <h3 style="margin-top:0">🛒 Loja do herói</h3>
       ${shopItemsHtml(h)}
     </div>`;
-  bindShopButtons(box, () => {
-    renderRpgShopInline();
-    updateRewardHeroDisplays();
-  });
+  bindShopButtons(box);
 }
 
 // ---------- fim de partida ----------
@@ -1235,6 +1480,21 @@ async function endGame() {
     adventureId: game.mode === "rpg" && game.rpg ? game.rpg.adventureId : undefined,
     rpg: game.mode === "rpg" ? { monstersDefeated: game.rpg ? game.rpg.monstersDefeated : 0, won: rpgWon } : undefined,
   };
+  // Aventura RPG: a tela final aparece NA HORA, sem esperar a rede. Antes,
+  // o botão "Ver resultado final" parecia não responder no primeiro toque
+  // porque a transição esperava /api/saveResult + /api/progress (num
+  // cold start, vários segundos). O salvamento roda em segundo plano e só
+  // atualiza a linha "XP da conta" quando confirma (ou avisa se falhar).
+  if (game.mode === "rpg") {
+    // XP do herói: a SOMA do XP já creditado por monstro — inclusive na
+    // derrota, quando 1 ou 2 monstros já caíram (o XP deles continua com
+    // o herói). Nunca uma fórmula recalculada aqui.
+    const heroXp = game.rpg ? game.rpg.adventureXp : 0;
+    showRpgEnd({ ppm, acc, seconds, stars, xp: heroXp, won: rpgWon, accountXp: state.user ? null : undefined });
+    renderHome();
+    saveRpgResultInBackground(payload);
+    return;
+  }
   let saved = null;
   if (state.user) {
     try { saved = await api("/api/saveResult", "POST", payload); state.progress = await api("/api/progress"); }
@@ -1251,39 +1511,27 @@ async function endGame() {
     localStorage.setItem("md_guest_keys", JSON.stringify(keys));
     if (game.mode === "diario") localStorage.setItem("md_daily_done", new Date().toISOString().slice(0, 10));
   }
-  // Logged-in RPG: refresh hero so the shop never shows stale gold (6c).
-  if (state.user && game.mode === "rpg") { try { state.hero = await api("/api/hero"); } catch { /* segue */ } }
-  // XP da partida: no RPG, a SOMA do XP já creditado por monstro (vitória)
-  // ou 0 (derrota) — nunca uma fórmula recalculada aqui. O ouro/XP do RPG já
-  // foi creditado por monstro na tela de recompensa (F2); /api/saveResult só
-  // registra a partida e não credita economia.
+  // XP da conta: o que /api/saveResult creditou pela partida — ou, sem
+  // conta, uma estimativa local (não é salva em lugar nenhum).
   let xp;
-  if (game.mode === "rpg") xp = rpgWon ? (game.rpg ? game.rpg.adventureXp : 0) : 0;
-  else if (!state.user && game.mode === "diario") xp = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10;
+  if (!state.user && game.mode === "diario") xp = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10;
   else xp = saved ? saved.xpEarned : 10 + Math.round(ppm / 2) + stars * 5;
-  if (game.mode === "rpg") {
-    showRpgEnd({ ppm, acc, seconds, stars, xp, won: rpgWon });
-    renderHome();
-    return;
-  }
   $("#res-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  renderStarCriteria($("#res-stars-criteria"), stars, acc, ppm, true);
   const resSub = $("#res-subtitle");
-  if (game.mode === "rpg") {
-    const defeated = game.rpg ? game.rpg.monstersDefeated : 0;
-    resSub.textContent = rpgWon
-      ? `🏆 Vitória! Você derrotou os 3 monstros! Monstros derrotados: ${defeated}/3.`
-      : `💀 Derrota — o monstro venceu desta vez. Tente de novo! Monstros derrotados: ${defeated}/3.`;
-  } else resSub.textContent = "";
+  resSub.textContent = "";
   $("#res-ppm").textContent = ppm;
   $("#res-acc").textContent = acc + "%";
   $("#res-time").textContent = seconds.toFixed(1) + "s";
   $("#res-xp").textContent = "+" + xp;
+  const resXpLabel = $("#res-xp-label");
+  if (resXpLabel) resXpLabel.textContent = state.user ? "XP da conta" : "XP (convidado — crie uma conta para guardar)";
   const vs = ppm >= MOBILE_AVG_PPM ? "acima" : "abaixo";
   $("#res-ppm-explain").textContent = `PPM significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é ${MOBILE_AVG_PPM} PPM — você ficou ${vs} da média.`;
   const ach = saved && saved.newAchievements ? saved.newAchievements : [];
   $("#res-achievements").innerHTML = ach.length
     ? "🏆 Conquista desbloqueada: " + ach.map((a) => a.name).join(", ")
-    : (rpgWon ? "👑 Você derrotou os 3 monstros e venceu a Aventura RPG!" : "");
+    : "";
   $("#btn-again").disabled = game.mode === "diario"; // daily cannot be replayed today (4b)
   $("#res-daily-note").textContent = game.mode === "diario"
     ? "Você já completou o desafio de hoje. Volte amanhã!"
@@ -1295,8 +1543,40 @@ async function endGame() {
   renderHome();
 }
 
+// Salva o resultado da Aventura RPG em segundo plano, depois que a tela
+// final já está visível. Atualiza só a linha "XP da conta" (e o nível do
+// herói, por segurança) — nada mais na tela muda. Sem este atraso, o botão
+// "Ver resultado final" parecia não responder no primeiro toque.
+async function saveRpgResultInBackground(payload) {
+  if (state.user) {
+    try {
+      const saved = await api("/api/saveResult", "POST", payload);
+      state.progress = await api("/api/progress");
+      try { state.hero = await api("/api/hero"); } catch { /* segue */ }
+      updateRpgEndAccountXp(saved ? saved.xpEarned : 0);
+      const hl = $("#rpg-end-hero-level");
+      if (hl && state.hero) hl.textContent = state.hero.heroLevel ?? 1;
+    } catch (e) {
+      if (e.status === 409) updateRpgEndSaveNote("Esta partida já estava salva — nada foi duplicado.");
+      else updateRpgEndSaveNote("Não foi possível salvar o resultado na conta agora — o ouro e o XP do herói já estão guardados.");
+    }
+    return;
+  }
+  // Convidado: o mesmo registro local de antes, sem XP da conta.
+  const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
+  guest.push(payload);
+  localStorage.setItem("md_guest_results", JSON.stringify(guest.slice(-100)));
+  const keys = JSON.parse(localStorage.getItem("md_guest_keys") || "{}");
+  for (const [k, v] of Object.entries(game.errorKeys)) keys[k] = (keys[k] || 0) + v;
+  localStorage.setItem("md_guest_keys", JSON.stringify(keys));
+}
+
 // Tela final própria da Aventura RPG (F5): vitória e derrota distintas.
-function showRpgEnd({ ppm, acc, seconds, stars, xp, won }) {
+// Mostra as DUAS progressões com nomes distintos: "XP do herói" (o que a
+// aventura creditou por monstro: 45+60+75 = +180, herói Nível 2) e
+// "XP da conta" (o que a partida valeu na conta: +95, conta Nível 1).
+// accountXp: null = salvando… · número = confirmado · undefined = convidado.
+function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp }) {
   const r = game.rpg;
   const defeated = r ? r.monstersDefeated : 0;
   $("#rpg-end-art").textContent = won ? "🏆" : "💀";
@@ -1305,6 +1585,7 @@ function showRpgEnd({ ppm, acc, seconds, stars, xp, won }) {
     ? "A aventura está completa. Seu herói fica com o ouro e o XP conquistados em cada batalha."
     : `Você derrotou ${defeated} de 3 monstros.${defeated > 0 ? " O ouro e o XP das batalhas vencidas continuam com o seu herói." : " Treine um pouco mais e tente de novo!"}`;
   $("#rpg-end-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  renderStarCriteria($("#rpg-end-stars-criteria"), stars, acc, ppm, won);
   $("#rpg-end-damage").textContent = r ? r.damageDealt : 0;
   $("#rpg-end-crits").textContent = r ? r.crits : 0;
   $("#rpg-end-combo").textContent = r ? r.biggestCombo : 0;
@@ -1314,7 +1595,34 @@ function showRpgEnd({ ppm, acc, seconds, stars, xp, won }) {
   $("#rpg-end-xp").textContent = "+" + xp;
   $("#rpg-end-gold").textContent = (r ? r.adventureGold : 0) + " 🪙";
   $("#rpg-end-defeated").textContent = defeated + "/3";
+  const hero = state.hero || { heroLevel: 1 };
+  $("#rpg-end-hero-level").textContent = hero.heroLevel ?? 1;
+  updateRpgEndAccountXp(accountXp);
   showView("rpg-end");
+}
+
+// Linha "XP da conta" da tela final do RPG: "…" enquanto salva, o valor
+// quando confirma, escondida para convidado (que não tem XP da conta).
+function updateRpgEndAccountXp(accountXp) {
+  const stat = $("#rpg-end-account-xp-stat");
+  const val = $("#rpg-end-account-xp");
+  const note = $("#rpg-end-save-note");
+  if (!stat || !val) return;
+  if (accountXp === undefined) { stat.style.display = "none"; if (note) note.textContent = ""; return; }
+  stat.style.display = "";
+  if (accountXp === null) {
+    val.textContent = "…";
+    if (note) note.textContent = "Salvando o resultado na sua conta…";
+    return;
+  }
+  val.textContent = "+" + accountXp;
+  if (note) note.textContent = "";
+}
+function updateRpgEndSaveNote(msg) {
+  const note = $("#rpg-end-save-note");
+  if (note) note.textContent = msg;
+  const val = $("#rpg-end-account-xp");
+  if (val) val.textContent = "—";
 }
 
 async function shareResult(ppm, acc, stars, xp) {
@@ -1345,10 +1653,10 @@ async function renderProgress() {
     renderHeroSummary();
     return;
   }
-  lead.textContent = `Nível ${p.level} · ${p.xp} XP · sequência de ${p.streakDays} ${p.streakDays === 1 ? "dia" : "dias"}.`;
+  lead.textContent = `Nível da conta ${p.level} · ${p.xp} XP da conta · sequência de ${p.streakDays} ${p.streakDays === 1 ? "dia" : "dias"}.`;
   stats.innerHTML = `
-    <div class="stat"><b>${p.level}</b><span>Nível</span></div>
-    <div class="stat"><b>${p.xp}</b><span>XP total</span></div>
+    <div class="stat"><b>${p.level}</b><span>Nível da conta</span></div>
+    <div class="stat"><b>${p.xp}</b><span>XP da conta</span></div>
     <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
     <div class="stat"><b>${p.bestPpm}</b><span>Melhor PPM</span></div>
     <div class="stat"><b>${p.streakDays} 🔥</b><span>Dias seguidos</span></div>
@@ -1383,7 +1691,7 @@ async function renderHeroSummary(p) {
   if (!h) { el.innerHTML = "<p class='muted'>Não foi possível carregar os dados do herói agora.</p>"; return; }
   el.innerHTML = `<div class="stats">
     <div class="stat"><b>${h.heroLevel ?? 1}</b><span>Nível do herói</span></div>
-    <div class="stat"><b>${h.heroXp ?? 0}</b><span>XP do herói</span></div>
+    <div class="stat"><b>${h.heroXp ?? 0}/${heroLevelNeed(h.heroLevel ?? 1)}</b><span>XP do herói</span></div>
     <div class="stat"><b>${h.weaponLevel ?? 0}</b><span>Arma</span></div>
     <div class="stat"><b>${h.armorLevel ?? 0}</b><span>Armadura</span></div>
     <div class="stat"><b>${h.gold ?? 0} 🪙</b><span>Ouro</span></div>
@@ -1459,7 +1767,7 @@ async function renderRanking() {
       return;
     }
     if (actions) actions.innerHTML = "";
-    body.innerHTML = `<table class="rank"><thead><tr><th>#</th><th>Jogador</th><th>Melhor PPM</th><th>Nível</th><th>Partidas</th><th>XP</th></tr></thead><tbody>` +
+    body.innerHTML = `<table class="rank"><thead><tr><th>#</th><th>Jogador</th><th>Melhor PPM</th><th>Nível da conta</th><th>Partidas</th><th>XP da conta</th></tr></thead><tbody>` +
       ranking.map((r) => `<tr class="${state.user && r.username === state.user.username ? "me" : ""}"><td>${r.position}</td><td><span class="${r.online ? "online-dot" : "offline-dot"}"></span>${r.username}${r.online ? " (on-line)" : ""}</td><td>${r.bestPpm}</td><td>${r.level}</td><td>${r.matches}</td><td>${r.xp}</td></tr>`).join("") + "</tbody></table>";
   } catch { body.innerHTML = "<p class='muted'>Não foi possível carregar o ranking agora.</p>"; }
 }
@@ -1528,7 +1836,7 @@ async function renderShop() {
     state.hero = h;
   }
   el.innerHTML = shopItemsHtml(h);
-  bindShopButtons(el, () => renderShop());
+  bindShopButtons(el);
 }
 
 // ---------- inicialização ----------
