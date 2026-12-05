@@ -19,12 +19,12 @@ const MODES = [
 ];
 
 const THEMES = [
-  { id: "noite-laranja", name: "Noite Laranja" },
+  { id: "noite-laranja", name: "Noite Azul Bebê" },
   { id: "oceano", name: "Oceano" },
   { id: "floresta", name: "Floresta" },
   { id: "ametista", name: "Ametista" },
   { id: "claro", name: "Claro" },
-  { id: "amoled-laranja", name: "AMOLED Laranja" },
+  { id: "amoled-laranja", name: "AMOLED Azul Bebê" },
   { id: "amoled-azul", name: "AMOLED Azul" },
   { id: "amoled-verde", name: "AMOLED Verde" },
 ];
@@ -1010,7 +1010,7 @@ function drawChart(history) {
   if (!history.length) { ctx.fillStyle = "#888"; ctx.font = "16px sans-serif"; ctx.fillText("Sem partidas registradas ainda.", 20, 110); return; }
   const pts = history.slice(-30);
   const max = Math.max(60, ...pts.map((h) => h.ppm));
-  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent") || "#ff7a00";
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent") || "#a9d6e5";
   const padL = 48, padB = 24, padT = 12, padR = 10;
   const plotH = c.height - padT - padB;
   const yFor = (v) => c.height - padB - (v / max) * plotH;
