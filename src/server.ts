@@ -1,6 +1,6 @@
 // Mestre da Digitação — API (Express + SQLite local / Postgres via DATABASE_URL)
 // Rotas: register, login, logout, me, progress, saveResult, ranking,
-// heartbeat, hero (loja e poção), settings, hardcore, daily, claim.
+// heartbeat, hero (loja e poção), rpg/reward, settings, hardcore, daily, claim.
 import express, { NextFunction, Request, Response } from "express";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -70,6 +70,28 @@ function signToken(token: string): string {
 
 let db: AsyncDb;
 
+// Erro com status HTTP, usado para devolver 400/409/429 de dentro de uma
+// transação (o rollback acontece e o handler converte em resposta).
+class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+// ---------- economia do RPG (contrato compartilhado com o cliente) ----------
+
+const RPG_MONSTERS = ["Rato da Caverna", "Goblin Trapaceiro", "Dragão das Sombras"];
+const RPG_GOLD_PER_KILL = 40;
+const RPG_XP_PER_KILL = (killIndex: number) => 30 + killIndex * 15; // 45/60/75
+const RPG_DAILY_GOLD_CAP = 360;
+
+// ISO no horário local do servidor, para o created_at usado no teto diário
+// combinar com o "dia" do resto do app (todayStr, também local).
+function nowLocalIso(): string {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
+}
+
 interface AuthedRequest extends Request {
   userId?: number;
   username?: string;
@@ -97,14 +119,14 @@ async function auth(req: AuthedRequest, res: Response, next: NextFunction) {
   next();
 }
 
-async function ensureProgress(userId: number) {
-  await db.run("INSERT INTO progress (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", [userId]);
-  await db.run("INSERT INTO settings (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", [userId]);
+async function ensureProgress(userId: number, d: AsyncDb = db) {
+  await d.run("INSERT INTO progress (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", [userId]);
+  await d.run("INSERT INTO settings (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", [userId]);
 }
 
-async function getProgress(userId: number) {
-  await ensureProgress(userId);
-  const p = await db.get<Row>("SELECT * FROM progress WHERE user_id = ?", [userId]);
+async function getProgress(userId: number, d: AsyncDb = db) {
+  await ensureProgress(userId, d);
+  const p = await d.get<Row>("SELECT * FROM progress WHERE user_id = ?", [userId]);
   if (!p) throw new Error("progresso não encontrado");
   return {
     xp: Number(p.xp),
@@ -128,8 +150,8 @@ async function getProgress(userId: number) {
 
 type Progress = Awaited<ReturnType<typeof getProgress>>;
 
-async function saveProgress(userId: number, p: Progress) {
-  await db.run(
+async function saveProgress(userId: number, p: Progress, d: AsyncDb = db) {
+  await d.run(
     `UPDATE progress SET xp=?, level=?, matches=?, streak_days=?, last_play_date=?,
      best_ppm=?, total_correct=?, total_errors=?, error_keys=?, achievements=?,
      gold=?, potions=?, weapon_level=?, armor_level=?, hero_level=?, hero_xp=?,
@@ -147,19 +169,26 @@ async function saveProgress(userId: number, p: Progress) {
 async function applyResult(
   userId: number,
   r: { mode: string; ppm: number; accuracy: number; seconds: number; correct?: number; errors?: number; errorKeys?: Record<string, number>; rpg?: { monstersDefeated: number; won: boolean }; hour?: number },
-): Promise<{ progress: Progress; xpEarned: number; stars: number; newAchievements: string[] }> {
-  const p = await getProgress(userId);
-  const stars = starsFor(r.ppm, r.accuracy);
+  d: AsyncDb = db,
+): Promise<{ progress: Progress; xpEarned: number; stars: number; newAchievements: string[]; rpgKills: number; rpgWon: boolean }> {
+  const p = await getProgress(userId, d);
+  // RPG: valida e limita ANTES de qualquer conta — um valor forjado ou
+  // negativo nunca chega à economia. Vitória só existe com os 3 monstros.
+  const rpgKills = r.mode === "rpg"
+    ? Math.max(0, Math.min(3, Math.round(Number(r.rpg?.monstersDefeated) || 0)))
+    : 0;
+  const rpgWon = r.mode === "rpg" && rpgKills === 3 && r.rpg?.won === true;
+  let stars = starsFor(r.ppm, r.accuracy);
   let xpEarned = 10 + Math.round(r.ppm / 2) + stars * 5;
   if (r.mode === "diario") xpEarned = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10; // prêmio diário: 30–60 XP com 2+ estrelas; senão 10 XP de participação
   if (r.mode === "rpg") {
-    xpEarned = Math.min(200, 20 + (r.rpg?.monstersDefeated ?? 0) * 25);
-    p.gold += Math.min(150, (r.rpg?.monstersDefeated ?? 0) * 40);
-    p.heroXp += xpEarned;
-    const heroNeed = p.heroLevel * 100;
-    if (p.heroXp >= heroNeed) {
-      p.heroLevel += 1;
-      p.heroXp -= heroNeed;
+    // A economia de RPG (ouro e XP do herói) vem SÓ de /api/rpg/reward, por
+    // abate. Aqui fica só o XP da partida — e a derrota não premia nada.
+    if (!rpgWon) {
+      stars = 0;
+      xpEarned = 0;
+    } else {
+      xpEarned = Math.min(200, 20 + rpgKills * 25);
     }
   }
   xpEarned = Math.max(0, Math.min(300, xpEarned));
@@ -204,11 +233,11 @@ async function applyResult(
   if (p.matches >= 10) add(unlock("aquecendo"));
   if (p.matches >= 25) add(unlock("veterano"));
   if (r.mode === "diario") add(unlock("desafio-cumprido"));
-  if (r.mode === "rpg" && (r.rpg?.monstersDefeated ?? 0) >= 1) add(unlock("heroi-aventura"));
-  if (r.mode === "rpg" && r.rpg?.won) add(unlock("cacador-monstros"));
+  if (rpgKills >= 1) add(unlock("heroi-aventura"));
+  if (rpgWon) add(unlock("cacador-monstros"));
 
-  await saveProgress(userId, p);
-  return { progress: p, xpEarned, stars, newAchievements: news };
+  await saveProgress(userId, p, d);
+  return { progress: p, xpEarned, stars, newAchievements: news, rpgKills, rpgWon };
 }
 
 // ---------- rotas de conta ----------
@@ -317,6 +346,8 @@ app.delete("/api/account", auth, async (req: AuthedRequest, res) => {
   await db.run("DELETE FROM sessions WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM results WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM daily_results WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM rpg_adventures WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM rpg_rewards WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM progress WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM settings WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM presence WHERE user_id = ?", [userId]);
@@ -339,9 +370,17 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
     "SELECT ppm, accuracy, created_at FROM results WHERE user_id = ? ORDER BY created_at ASC LIMIT 60",
     [req.userId],
   );
+  const rpgStats = await db.get<Row>(
+    `SELECT COALESCE(SUM(CASE WHEN won = 1 THEN 1 ELSE 0 END), 0) AS wins,
+            COALESCE(MAX(monsters_defeated), 0) AS best_kills
+     FROM results WHERE user_id = ? AND mode = 'rpg'`,
+    [req.userId],
+  );
   const settings = await db.get<Row>("SELECT * FROM settings WHERE user_id = ?", [req.userId]);
   res.json({
     ...p,
+    rpgWins: Number(rpgStats?.wins ?? 0),
+    rpgBestKills: Number(rpgStats?.best_kills ?? 0),
     achievements: p.achievements.map((id) => ({ id, name: ACHIEVEMENTS[id] ?? id })),
     allAchievements: Object.entries(ACHIEVEMENTS).map(([id, name]) => ({ id, name, unlocked: p.achievements.includes(id) })),
     records,
@@ -374,20 +413,32 @@ app.post("/api/saveResult", auth, async (req: AuthedRequest, res) => {
     const done = await db.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, today]);
     if (done) return res.status(409).json({ error: "O Desafio Diário de hoje já foi concluído. Volte amanhã!" });
   }
-  const { progress, xpEarned, stars, newAchievements } = await applyResult(userId, {
-    mode, ppm, accuracy, seconds, correct, errors, errorKeys, hour,
-    rpg: b.rpg ? { monstersDefeated: Number(b.rpg.monstersDefeated) || 0, won: Boolean(b.rpg.won) } : undefined,
-  });
-  await db.run(
-    "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    [userId, mode, ppm, accuracy, seconds, stars, xpEarned],
-  );
-  if (mode === "diario") {
-    await db.run(
-      "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?)",
-      [userId, todayStr(), ppm, accuracy, xpEarned],
+  const adventureId = typeof b.adventureId === "string" ? b.adventureId : "";
+  // Economia + registro da partida numa só transação: ou tudo é salvo, ou nada.
+  // RPG não credita ouro nem XP de herói aqui — isso vem de /api/rpg/reward.
+  const { progress, xpEarned, stars, newAchievements, rpgKills, rpgWon } = await db.transaction(async (tx) => {
+    const out = await applyResult(userId, {
+      mode, ppm, accuracy, seconds, correct, errors, errorKeys, hour,
+      rpg: b.rpg ? { monstersDefeated: Number(b.rpg.monstersDefeated) || 0, won: Boolean(b.rpg.won) } : undefined,
+    }, tx);
+    await tx.run(
+      "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp, monsters_defeated, won) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [userId, mode, ppm, accuracy, seconds, out.stars, out.xpEarned, out.rpgKills, out.rpgWon ? 1 : 0],
     );
-  }
+    if (mode === "diario") {
+      await tx.run(
+        "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?)",
+        [userId, todayStr(), ppm, accuracy, out.xpEarned],
+      );
+    }
+    if (mode === "rpg" && adventureId) {
+      await tx.run(
+        "UPDATE rpg_adventures SET finished = 1 WHERE user_id = ? AND adventure_id = ?",
+        [userId, adventureId],
+      );
+    }
+    return out;
+  });
   res.json({
     ok: true, xpEarned, stars, level: progress.level, totalXp: progress.xp,
     newAchievements: newAchievements.map((id) => ({ id, name: ACHIEVEMENTS[id] ?? id })),
@@ -412,34 +463,39 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
   const results = Array.isArray(req.body?.results) ? req.body.results : [];
   let claimed = 0;
   let dailyClaimed = false;
-  for (const r of results.slice(0, 200)) {
-    const mode = String(r.mode || "classico");
-    const ppm = Math.max(0, Math.min(400, Math.round(Number(r.ppm) || 0)));
-    const accuracy = Math.max(0, Math.min(100, Number(r.accuracy) || 0));
-    if (mode === "diario") {
-      // O diário só vale uma vez por dia: se já foi feito na conta, não transfere de novo.
-      const done = await db.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, todayStr()]);
-      if (done) continue;
-      dailyClaimed = true;
-    }
-    const { xpEarned, stars } = await applyResult(userId, {
-      mode, ppm, accuracy, seconds: Number(r.seconds) || 0,
-      correct: Number(r.correct) || 0, errors: Number(r.errors) || 0,
-      errorKeys: (r.errorKeys as Record<string, number>) || {}, hour: new Date().getHours(),
-      rpg: mode === "rpg" && r.rpg ? { monstersDefeated: Number(r.rpg.monstersDefeated) || 0, won: Boolean(r.rpg.won) } : undefined,
-    });
-    await db.run(
-      "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [userId, mode, ppm, accuracy, Number(r.seconds) || 0, stars, xpEarned],
-    );
-    if (mode === "diario") {
-      await db.run(
-        "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, play_date) DO NOTHING",
-        [userId, todayStr(), ppm, accuracy, xpEarned],
+  // Todas as partidas reivindicadas entram numa só transação. RPG não
+  // credita ouro nem XP de herói aqui (isso já veio por abate, no cliente
+  // convidado, e entra uma só vez no bloco do herói abaixo).
+  await db.transaction(async (tx) => {
+    for (const r of results.slice(0, 200)) {
+      const mode = String(r.mode || "classico");
+      const ppm = Math.max(0, Math.min(400, Math.round(Number(r.ppm) || 0)));
+      const accuracy = Math.max(0, Math.min(100, Number(r.accuracy) || 0));
+      if (mode === "diario") {
+        // O diário só vale uma vez por dia: se já foi feito na conta, não transfere de novo.
+        const done = await tx.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, todayStr()]);
+        if (done) continue;
+        dailyClaimed = true;
+      }
+      const { xpEarned, stars, rpgKills, rpgWon } = await applyResult(userId, {
+        mode, ppm, accuracy, seconds: Number(r.seconds) || 0,
+        correct: Number(r.correct) || 0, errors: Number(r.errors) || 0,
+        errorKeys: (r.errorKeys as Record<string, number>) || {}, hour: new Date().getHours(),
+        rpg: mode === "rpg" && r.rpg ? { monstersDefeated: Number(r.rpg.monstersDefeated) || 0, won: Boolean(r.rpg.won) } : undefined,
+      }, tx);
+      await tx.run(
+        "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp, monsters_defeated, won) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [userId, mode, ppm, accuracy, Number(r.seconds) || 0, stars, xpEarned, rpgKills, rpgWon ? 1 : 0],
       );
+      if (mode === "diario") {
+        await tx.run(
+          "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, play_date) DO NOTHING",
+          [userId, todayStr(), ppm, accuracy, xpEarned],
+        );
+      }
+      claimed += 1;
     }
-    claimed += 1;
-  }
+  });
   // O diário foi feito como convidado mas a partida não veio nos resultados:
   // marca como feito na conta sem premiar de novo.
   const dailyDone = String(req.body?.dailyDone || "");
@@ -463,11 +519,16 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
     );
   }
   // Herói do convidado: ouro e XP de RPG ganhos sem conta passam para a conta.
+  // O ouro/XP do convidado já inclui os créditos por abate do cliente, e o
+  // applyResult acima não credita economia de RPG — então entra uma só vez.
+  // Arma/armadura: fica o maior nível dos dois; poções: somam.
   const h = req.body?.hero;
   if (h && typeof h === "object") {
     const p = await getProgress(userId);
     p.gold += Math.max(0, Math.round(Number(h.gold) || 0));
     p.potions += Math.max(0, Math.round(Number(h.potions) || 0));
+    p.weaponLevel = Math.max(p.weaponLevel, Math.max(0, Math.min(4, Math.round(Number(h.weaponLevel) || 0))));
+    p.armorLevel = Math.max(p.armorLevel, Math.max(0, Math.min(4, Math.round(Number(h.armorLevel) || 0))));
     p.heroXp += Math.max(0, Math.round(Number(h.heroXp) || 0));
     p.heroLevel = Math.max(p.heroLevel, Math.max(1, Math.round(Number(h.heroLevel) || 1)));
     while (p.heroXp >= p.heroLevel * 100) {
@@ -520,6 +581,92 @@ app.post("/api/heartbeat", auth, async (req: AuthedRequest, res) => {
 
 // ---------- herói: loja e poções ----------
 
+// Credita UM abate de monstro: ouro +40 e XP do herói (30 + killIndex×15).
+// Os abates de uma aventura são sequenciais (1, 2, 3) e cada um só é
+// creditado uma vez; há um teto de 360 de ouro de RPG por usuário por dia.
+app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
+  const userId = req.userId as number;
+  const b = req.body ?? {};
+  const adventureId = typeof b.adventureId === "string" ? b.adventureId : "";
+  const killIndex = Math.round(Number(b.killIndex) || 0);
+  const monster = typeof b.monster === "string" ? b.monster : "";
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
+    return res.status(400).json({ error: "adventureId inválido." });
+  }
+  if (killIndex < 1 || killIndex > 3) {
+    return res.status(400).json({ error: "killIndex precisa ser 1, 2 ou 3." });
+  }
+  if (monster !== RPG_MONSTERS[killIndex - 1]) {
+    return res.status(400).json({ error: "O monstro não corresponde a esse abate." });
+  }
+  const xp = RPG_XP_PER_KILL(killIndex);
+  try {
+    const out = await db.transaction(async (tx) => {
+      // Idempotência primeiro: um abate já creditado devolve 409, mesmo
+      // que a aventura já tenha avançado ou terminado desde então.
+      const already = await tx.get(
+        "SELECT 1 AS one FROM rpg_rewards WHERE user_id = ? AND adventure_id = ? AND kill_index = ?",
+        [userId, adventureId, killIndex],
+      );
+      if (already) throw new ApiError(409, "Essa recompensa já foi creditada.");
+      const adv = await tx.get<{ kills: number; finished: number }>(
+        "SELECT kills, finished FROM rpg_adventures WHERE user_id = ? AND adventure_id = ?",
+        [userId, adventureId],
+      );
+      if (adv && Number(adv.finished) === 1) {
+        throw new ApiError(400, "Essa aventura já foi finalizada.");
+      }
+      const kills = adv ? Number(adv.kills) : 0;
+      if (kills !== killIndex - 1) {
+        throw new ApiError(400, "Os abates precisam seguir a ordem: 1, 2 e 3.");
+      }
+      const cap = await tx.get<{ total: number }>(
+        "SELECT COALESCE(SUM(gold), 0) AS total FROM rpg_rewards WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
+        [userId, todayStr()],
+      );
+      if (Number(cap?.total ?? 0) + RPG_GOLD_PER_KILL > RPG_DAILY_GOLD_CAP) {
+        throw new ApiError(429, "Limite diário de ouro de RPG atingido (360 por dia).");
+      }
+      const now = nowLocalIso();
+      await tx.run(
+        "INSERT INTO rpg_adventures (adventure_id, user_id, kills, finished, created_at) VALUES (?, ?, 0, 0, ?) " +
+          "ON CONFLICT (user_id, adventure_id) DO NOTHING",
+        [adventureId, userId, now],
+      );
+      // A condição kills = killIndex - 1 e finished = 0 protege contra
+      // corridas: só uma das requisições concorrentes atualiza a linha.
+      const upd = await tx.run(
+        "UPDATE rpg_adventures SET kills = ? WHERE user_id = ? AND adventure_id = ? AND finished = 0 AND kills = ?",
+        [killIndex, userId, adventureId, killIndex - 1],
+      );
+      if (upd.changes !== 1) {
+        throw new ApiError(400, "Os abates precisam seguir a ordem: 1, 2 e 3.");
+      }
+      const ins = await tx.run(
+        "INSERT INTO rpg_rewards (user_id, adventure_id, kill_index, gold, xp, created_at) VALUES (?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT (user_id, adventure_id, kill_index) DO NOTHING",
+        [userId, adventureId, killIndex, RPG_GOLD_PER_KILL, xp, now],
+      );
+      if (ins.changes !== 1) {
+        throw new ApiError(409, "Essa recompensa já foi creditada.");
+      }
+      const p = await getProgress(userId, tx);
+      p.gold += RPG_GOLD_PER_KILL;
+      p.heroXp += xp;
+      while (p.heroXp >= p.heroLevel * 100) {
+        p.heroXp -= p.heroLevel * 100;
+        p.heroLevel += 1;
+      }
+      await saveProgress(userId, p, tx);
+      return { gold: RPG_GOLD_PER_KILL, xp, goldTotal: p.gold, heroLevel: p.heroLevel, heroXp: p.heroXp };
+    });
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    if (e instanceof ApiError) return res.status(e.status).json({ error: e.message });
+    throw e;
+  }
+});
+
 const SHOP = {
   weapon: [50, 120, 250, 500],
   armor: [50, 120, 250, 500],
@@ -559,11 +706,26 @@ app.post("/api/hero/buy", auth, async (req: AuthedRequest, res) => {
   res.json({ ok: true, gold: p.gold, weaponLevel: p.weaponLevel, armorLevel: p.armorLevel, potions: p.potions });
 });
 
+// Usar poção: só durante uma aventura em andamento (não finalizada) na
+// qual ao menos um monstro já foi derrotado. A vida do herói fica no
+// cliente; aqui o servidor só controla quando a poção pode ser gasta.
 app.post("/api/hero/potion", auth, async (req: AuthedRequest, res) => {
-  const p = await getProgress(req.userId as number);
+  const userId = req.userId as number;
+  const adventureId = typeof req.body?.adventureId === "string" ? req.body.adventureId : "";
+  if (!adventureId) {
+    return res.status(400).json({ error: "Informe a aventura (adventureId)." });
+  }
+  const adv = await db.get<{ kills: number; finished: number }>(
+    "SELECT kills, finished FROM rpg_adventures WHERE user_id = ? AND adventure_id = ?",
+    [userId, adventureId],
+  );
+  if (!adv || Number(adv.kills) < 1 || Number(adv.finished) === 1) {
+    return res.status(400).json({ error: "Use poções apenas durante uma aventura em andamento, após derrotar ao menos um monstro." });
+  }
+  const p = await getProgress(userId);
   if (p.potions <= 0) return res.status(400).json({ error: "Você não tem poções." });
   p.potions -= 1;
-  await saveProgress(req.userId as number, p);
+  await saveProgress(userId, p);
   res.json({ ok: true, potions: p.potions, healed: 30 });
 });
 

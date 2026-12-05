@@ -17,6 +17,8 @@ export interface AsyncDb {
   all<T = Row>(sql: string, params?: unknown[]): Promise<T[]>;
   exec(sql: string): Promise<void>;
   close(): Promise<void>;
+  /** Executa fn dentro de uma transação (BEGIN/COMMIT, ROLLBACK em erro). */
+  transaction<T>(fn: (tx: AsyncDb) => Promise<T>): Promise<T>;
 }
 
 function pgPlaceholders(sql: string): string {
@@ -52,10 +54,60 @@ class PostgresDb implements AsyncDb {
   async close(): Promise<void> {
     await this.pool.end();
   }
+  async transaction<T>(fn: (tx: AsyncDb) => Promise<T>): Promise<T> {
+    // Uma conexão dedicada do pool, para que BEGIN/COMMIT valham só para ela.
+    const client = await this.pool.connect();
+    const tx = new PostgresTx(client);
+    try {
+      await client.query("BEGIN");
+      const out = await fn(tx);
+      await client.query("COMMIT");
+      return out;
+    } catch (e) {
+      try { await client.query("ROLLBACK"); } catch { /* já fora da transação */ }
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+/** Adaptador de transação do Postgres: mesmas operações, numa só conexão. */
+class PostgresTx implements AsyncDb {
+  constructor(private client: import("pg").PoolClient) {}
+  async run(sql: string, params: unknown[] = []) {
+    const isUsersInsert = /^\s*INSERT\s+INTO\s+users\b/i.test(sql);
+    const finalSql = isUsersInsert ? `${sql} RETURNING id` : sql;
+    const res = await this.client.query(pgPlaceholders(finalSql), params as never[]);
+    const lastInsertRowid = isUsersInsert ? Number(res.rows[0]?.id ?? 0) : 0;
+    return { changes: res.rowCount ?? 0, lastInsertRowid };
+  }
+  async get<T = Row>(sql: string, params: unknown[] = []): Promise<T | undefined> {
+    const res = await this.client.query(pgPlaceholders(sql), params as never[]);
+    return res.rows[0] as T | undefined;
+  }
+  async all<T = Row>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const res = await this.client.query(pgPlaceholders(sql), params as never[]);
+    return res.rows as T[];
+  }
+  async exec(sql: string): Promise<void> {
+    await this.client.query(sql);
+  }
+  async close(): Promise<void> {
+    // A conexão é devolvida ao pool por PostgresDb.transaction; nada a fechar aqui.
+  }
+  async transaction<T>(fn: (tx: AsyncDb) => Promise<T>): Promise<T> {
+    // Transação aninhada: participa da transação externa, sem novo BEGIN.
+    return fn(this);
+  }
 }
 
 class SqliteDb implements AsyncDb {
   private db: DatabaseSync;
+  // Fila que serializa as transações: o SQLite aqui tem uma só conexão,
+  // então duas transações simultâneas se atrapalhariam sem ela.
+  private txQueue: Promise<void> = Promise.resolve();
+  private txDepth = 0;
   constructor(file: string) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
@@ -76,6 +128,28 @@ class SqliteDb implements AsyncDb {
   }
   async close(): Promise<void> {
     this.db.close();
+  }
+  async transaction<T>(fn: (tx: AsyncDb) => Promise<T>): Promise<T> {
+    // Transação aninhada: participa da transação externa, sem novo BEGIN.
+    if (this.txDepth > 0) return fn(this);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const prev = this.txQueue;
+    this.txQueue = prev.then(() => gate);
+    await prev;
+    this.txDepth += 1;
+    try {
+      this.db.exec("BEGIN");
+      const out = await fn(this);
+      this.db.exec("COMMIT");
+      return out;
+    } catch (e) {
+      try { this.db.exec("ROLLBACK"); } catch { /* já fora da transação */ }
+      throw e;
+    } finally {
+      this.txDepth -= 1;
+      release();
+    }
   }
 }
 
@@ -148,6 +222,25 @@ CREATE TABLE IF NOT EXISTS presence (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   last_seen TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Aventura RPG: uma linha por aventura iniciada (adventure_id gerado no cliente).
+CREATE TABLE IF NOT EXISTS rpg_adventures (
+  adventure_id TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kills INTEGER NOT NULL DEFAULT 0,
+  finished INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, adventure_id)
+);
+-- Recompensa por monstro derrotado: a PK impede creditar o mesmo abate duas vezes.
+CREATE TABLE IF NOT EXISTS rpg_rewards (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  adventure_id TEXT NOT NULL,
+  kill_index INTEGER NOT NULL,
+  gold INTEGER NOT NULL,
+  xp INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, adventure_id, kill_index)
+);
 `;
 
 const SCHEMA_PG = SCHEMA
@@ -171,12 +264,25 @@ export async function openDb(): Promise<AsyncDb> {
   } catch {
     // coluna já existe
   }
+  // Migração: colunas do resultado de RPG em results. No-op quando já existem.
+  try {
+    await db.exec("ALTER TABLE results ADD COLUMN monsters_defeated INTEGER DEFAULT 0");
+  } catch {
+    // coluna já existe
+  }
+  try {
+    await db.exec("ALTER TABLE results ADD COLUMN won INTEGER DEFAULT 0");
+  } catch {
+    // coluna já existe
+  }
   // Índices para as consultas mais usadas (ranking, progresso, diário).
   try {
     await db.exec("CREATE INDEX IF NOT EXISTS idx_results_user ON results(user_id)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_results_user_mode ON results(user_id, mode)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_daily_user_date ON daily_results(user_id, play_date)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_rewards_user_date ON rpg_rewards(user_id, created_at)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_adventures_user ON rpg_adventures(user_id)");
   } catch {
     // índices já existem ou não puderam ser criados; segue sem eles
   }

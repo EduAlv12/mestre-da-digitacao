@@ -43,6 +43,27 @@ const ACH_ICONS = {
   "desafio-cumprido": "⭐", "heroi-aventura": "⚔️", "cacador-monstros": "👑",
 };
 
+// ---------- fórmulas compartilhadas da Aventura RPG (iguais às do servidor) ----------
+const SHOP_COSTS = { weapon: [50, 120, 250, 500], armor: [50, 120, 250, 500], potion: 30 };
+const RPG_KILL_GOLD = 40;   // ouro por monstro derrotado
+const RPG_KILL_HEAL = 10;   // vida recuperada ao derrotar um monstro
+const POTION_HEAL = 30;     // vida recuperada por poção
+const RPG_KILL_XP = (killIndex) => 30 + killIndex * 15; // 45 / 60 / 75
+function heroLevelNeed(level) { return level * 100; }
+function addHeroXp(hero, xp) {
+  hero.heroXp = (hero.heroXp || 0) + xp;
+  hero.heroLevel = Math.max(1, hero.heroLevel || 1);
+  while (hero.heroXp >= heroLevelNeed(hero.heroLevel)) {
+    hero.heroXp -= heroLevelNeed(hero.heroLevel);
+    hero.heroLevel += 1;
+  }
+  return hero;
+}
+function newAdventureId() {
+  try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch { /* fallback abaixo */ }
+  return "adv-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+}
+
 // ---------- estado ----------
 const state = {
   user: null, // { username }
@@ -66,8 +87,9 @@ function saveLocalSettings() {
 }
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 function loadGuestHero() {
-  try { return JSON.parse(localStorage.getItem("md_guest_hero") || "null") || { gold: 0, heroXp: 0, heroLevel: 1 }; }
-  catch { return { gold: 0, heroXp: 0, heroLevel: 1 }; }
+  const base = { gold: 0, heroXp: 0, heroLevel: 1, potions: 0, weaponLevel: 0, armorLevel: 0 };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem("md_guest_hero") || "null") || {}); }
+  catch { return base; }
 }
 function saveGuestHero(h) { localStorage.setItem("md_guest_hero", JSON.stringify(h)); }
 function isDailyDone() {
@@ -271,9 +293,13 @@ async function renderHome() {
   renderModeGrid(); // re-render: daily state may have changed (disables diario card)
   updateHomeGuestNote();
   renderHomeRecords();
+  renderHomeShop();
 }
 $("#btn-daily").addEventListener("click", () => startGame("diario"));
 $("#btn-start-now").addEventListener("click", () => startGame("rapida"));
+$("#btn-rpg-again").addEventListener("click", () => startGame("rpg"));
+$("#btn-rpg-ranking").addEventListener("click", () => showView("ranking"));
+$("#btn-rpg-home").addEventListener("click", () => showView("home"));
 
 // ---------- usuário / conta ----------
 let heartbeatId = null;
@@ -625,7 +651,7 @@ async function startGame(mode) {
       try { state.hero = await api("/api/hero"); } catch { state.hero = { gold: 0, potions: 0, weaponLevel: 0, armorLevel: 0, heroLevel: 1, heroXp: 0 }; }
     } else {
       const gh = loadGuestHero();
-      state.hero = { gold: gh.gold, potions: 0, weaponLevel: 0, armorLevel: 0, heroLevel: gh.heroLevel, heroXp: gh.heroXp };
+      state.hero = { gold: gh.gold, potions: gh.potions, weaponLevel: gh.weaponLevel, armorLevel: gh.armorLevel, heroLevel: gh.heroLevel, heroXp: gh.heroXp };
     }
   }
   stopGame(); // limpa partida anterior e qualquer contagem em andamento
@@ -714,7 +740,7 @@ function stopGame() {
   const overlay = $("#countdown");
   if (overlay) overlay.hidden = true;
   const pauseBtn = $("#btn-pause");
-  if (pauseBtn) pauseBtn.disabled = false;
+  if (pauseBtn) { pauseBtn.disabled = false; pauseBtn.textContent = "⏸ Pausar"; }
   clearInterval(game.timerId);
   cancelAnimationFrame(game.rafId || 0);
   document.body.classList.remove("hardcore-playing");
@@ -781,6 +807,7 @@ function processChar(ch) {
 }
 
 async function onPhraseComplete() {
+  if (!game.running) return; // F11b: o herói pode ter morrido na última letra — nada mais vale depois da derrota
   game.phrasesDone++;
   if (state.settings.hardcore) {
     if (!state.user) {
@@ -806,6 +833,7 @@ async function onPhraseComplete() {
       const bonus = 5 + w * 5;
       game.rpg.monsterHp = Math.max(0, game.rpg.monsterHp - bonus);
       game.rpg.damageDealt += bonus;
+      game.rpg.killDamage += bonus;
       renderRpgPanel();
       if (game.rpg.monsterHp <= 0) return onMonsterDefeated();
     }
@@ -884,30 +912,37 @@ function maxHeroHp() { const lvl = state.hero && state.hero.heroLevel ? state.he
 function critMultiplier() { const w = state.hero ? state.hero.weaponLevel : 0; return 2 + w * 0.5; }
 function initRpg() {
   game.rpg = {
+    adventureId: newAdventureId(), // um por aventura; reutilizado nos 3 créditos de recompensa
     monsterIdx: 0, monsterHp: window.MONSTERS[0].hp, heroHp: maxHeroHp(),
     combo: 0, crits: 0, damageDealt: 0, biggestCombo: 0, monstersDefeated: 0,
     waitingReward: false,
+    // Estatísticas DESTA luta (zeradas a cada monstro) e totais da aventura.
+    killDamage: 0, killCrits: 0, killBiggestCombo: 0, lastKill: null,
+    adventureXp: 0, adventureGold: 0,
   };
   renderRpgPanel();
 }
 function monster() { return window.MONSTERS[game.rpg.monsterIdx]; }
-function heroDamage() { const w = state.hero ? state.hero.weaponLevel : 0; return 8 + w * 4; }
+function monsterTaunt() { const m = monster(); return (m && m.taunt) || "Vou acabar com você!"; }
+function heroDamage() { const w = state.hero ? state.hero.weaponLevel : 0; return 6 + w * 3; }
 function monsterDamage() { const a = state.hero ? state.hero.armorLevel : 0; return Math.max(1, monster().damage - a); }
 function heroAttack() {
-  if (!game.rpg || game.rpg.waitingReward) return;
+  if (!game.running || !game.rpg || game.rpg.waitingReward) return;
   game.rpg.combo++;
   game.rpg.biggestCombo = Math.max(game.rpg.biggestCombo, game.rpg.combo);
+  game.rpg.killBiggestCombo = Math.max(game.rpg.killBiggestCombo, game.rpg.combo);
   let dmg = heroDamage();
   let crit = false;
-  if (game.rpg.combo > 0 && game.rpg.combo % 12 === 0) { dmg *= critMultiplier(); game.rpg.crits++; crit = true; }
+  if (game.rpg.combo > 0 && game.rpg.combo % 12 === 0) { dmg = Math.round(dmg * critMultiplier()); game.rpg.crits++; game.rpg.killCrits++; crit = true; }
   game.rpg.monsterHp = Math.max(0, game.rpg.monsterHp - dmg);
   game.rpg.damageDealt += dmg;
+  game.rpg.killDamage += dmg;
   playBattleSound(crit ? "crit" : "attack");
   renderRpgPanel();
   if (game.rpg.monsterHp <= 0) onMonsterDefeated();
 }
 function monsterCounterattack() {
-  if (!game.rpg || game.rpg.waitingReward) return;
+  if (!game.running || !game.rpg || game.rpg.waitingReward) return;
   game.rpg.combo = 0;
   game.rpg.heroHp = Math.max(0, game.rpg.heroHp - monsterDamage());
   renderRpgPanel();
@@ -919,21 +954,71 @@ function renderRpgPanel() {
   const r = game.rpg;
   if (!r) { p.innerHTML = ""; return; }
   const m = monster();
+  const hero = state.hero || { heroLevel: 1, weaponLevel: 0, armorLevel: 0, gold: 0, potions: 0 };
+  const comboInCycle = r.combo % 12;
+  const comboPct = r.combo > 0 && comboInCycle === 0 ? 100 : (comboInCycle / 12) * 100;
+  const markers = window.MONSTERS.map((mo, i) => {
+    const cls = i < r.monsterIdx ? "done" : i === r.monsterIdx ? "current" : "next";
+    const ico = i < r.monsterIdx ? "💀" : mo.emoji;
+    return `<span class="rpg-marker ${cls}" title="${mo.name}">${ico}</span>`;
+  }).join(`<span class="rpg-marker-sep">›</span>`);
   p.innerHTML = `
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <div><b>${m.emoji} ${m.name}</b> <span class="muted small">Monstro ${r.monsterIdx + 1} de 3</span></div>
-        <div><b>🧑 Herói</b> <span class="muted small">Nv ${state.hero ? state.hero.heroLevel : 1} · ⚔️ Arma ${state.hero ? state.hero.weaponLevel : 0} · 🛡️ ${state.hero ? state.hero.armorLevel : 0}</span></div>
+    <div class="rpg-arena card">
+      <div class="rpg-markers" aria-label="Progresso da aventura">${markers}</div>
+      <div class="rpg-stage">
+        <div class="rpg-monster-side">
+          <div class="rpg-medallion" aria-hidden="true">${m.emoji}</div>
+          <div class="rpg-speech">${monsterTaunt()}</div>
+          <div class="rpg-monster-name"><b>${m.name}</b> <span class="muted small">Monstro ${r.monsterIdx + 1} de 3</span></div>
+          <div class="hpbar"><i style="width:${(r.monsterHp / m.hp) * 100}%"></i></div>
+          <div class="small">${r.monsterHp}/${m.hp} de vida · contra-ataque ${m.damage} por erro</div>
+        </div>
+        <div class="rpg-hero-card">
+          <div class="rpg-hero-head"><b>🧑 Herói</b><span class="muted small">Nv ${hero.heroLevel}</span></div>
+          <div class="hpbar hero"><i style="width:${(r.heroHp / maxHeroHp()) * 100}%"></i></div>
+          <div class="small">${r.heroHp}/${maxHeroHp()} de vida</div>
+          <div class="rpg-seals">
+            <span class="rpg-seal" title="Ouro">🪙 ${hero.gold}</span>
+            <span class="rpg-seal" title="Poções">🧪 ${hero.potions}</span>
+            <span class="rpg-seal" title="Nível da arma">⚔️ ${hero.weaponLevel}</span>
+            <span class="rpg-seal" title="Nível da armadura">🛡️ ${hero.armorLevel}</span>
+          </div>
+        </div>
       </div>
-      <div class="row" style="margin-top:10px">
-        <div style="flex:1"><div class="small muted">Vida do monstro</div><div class="hpbar"><i style="width:${(r.monsterHp / m.hp) * 100}%"></i></div><div class="small">${r.monsterHp}/${m.hp}</div></div>
-        <div style="flex:1"><div class="small muted">Sua vida</div><div class="hpbar hero"><i style="width:${(r.heroHp / maxHeroHp()) * 100}%"></i></div><div class="small">${r.heroHp}/${maxHeroHp()}</div></div>
+      <div class="combo-bar-wrap">
+        <div class="small muted">Combo: ${r.combo} · ${r.combo > 0 && comboInCycle === 0 ? "💥 CRÍTICO!" : `próximo crítico em ${12 - comboInCycle} acerto(s) seguido(s)`}</div>
+        <div class="combo-bar"><i style="width:${comboPct}%"></i></div>
       </div>
-      <div class="small muted" style="margin-top:8px">Combo: ${r.combo} · Crítico a cada 12 acertos seguidos: ${critMultiplier()}× de dano · Dano por letra: ${heroDamage()}</div>
+      <div class="small muted" style="margin-top:8px">Dano por letra: ${heroDamage()} · Crítico: ${critMultiplier()}× a cada 12 acertos seguidos · Completar a frase: +${5 + (hero.weaponLevel || 0) * 5} de dano</div>
     </div>`;
 }
-function onMonsterDefeated() {
+// Atualiza SÓ os mostradores do herói na tela de recompensa (ouro, poções,
+// vida e botão de poção) sem recriar o painel — recriar o painel apagaria
+// a tela de recompensa (F1). Usado após usar poção ou comprar na loja.
+function updateRewardHeroDisplays() {
   const r = game.rpg;
+  if (!r) return;
+  const hpText = $("#reward-hero-hp-text");
+  if (hpText) hpText.textContent = `${r.heroHp}/${maxHeroHp()}`;
+  const hpFill = $("#reward-hero-hp-fill");
+  if (hpFill) hpFill.style.width = `${(r.heroHp / maxHeroHp()) * 100}%`;
+  const goldEl = $("#reward-gold");
+  if (goldEl && state.hero) goldEl.textContent = `${state.hero.gold} 🪙`;
+  const potCount = $("#reward-potions");
+  if (potCount && state.hero) potCount.textContent = String(state.hero.potions);
+  const pot = $("#btn-use-potion");
+  if (pot && state.hero) {
+    const n = state.hero.potions || 0;
+    pot.textContent = n > 0 ? `🧪 Usar poção (+30 vida) — ${n} disponível(is)` : "🧪 Sem poções — compre na loja abaixo";
+    pot.disabled = n <= 0;
+  }
+}
+
+async function onMonsterDefeated() {
+  const r = game.rpg;
+  if (!r || r.waitingReward) return; // uma recompensa por monstro
+  const killIndex = r.monsterIdx + 1;
+  const m = monster();
   r.monstersDefeated++;
   r.waitingReward = true;
   game.paused = true; // o tempo fica pausado na tela de recompensa
@@ -941,27 +1026,79 @@ function onMonsterDefeated() {
   playBattleSound("victory");
   phraseEl.style.display = "none";
   input.style.display = "none";
-  const xp = 20 + r.monstersDefeated * 25;
-  const gold = 40;
-  const healed = 10;
+  const pauseBtn = $("#btn-pause");
+  if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausado"; }
+  // Estatísticas DESTA luta, antes de zerar para o próximo monstro.
+  r.lastKill = { monster: m.name, damage: r.killDamage, crits: r.killCrits, biggestCombo: r.killBiggestCombo };
+  // Crédito IMEDIATO da recompensa (F2): o ouro/XP entram agora, para poder
+  // gastar na loja entre as lutas — e sair daqui não perde o que já ganhou.
+  let xp = RPG_KILL_XP(killIndex); // 45 / 60 / 75
+  let gold = RPG_KILL_GOLD; // 40
+  let creditNote = "";
+  if (state.user) {
+    try {
+      const res = await api("/api/rpg/reward", "POST", { adventureId: r.adventureId, killIndex, monster: m.name });
+      xp = res.xp ?? xp;
+      gold = res.gold ?? gold;
+      state.hero = Object.assign({}, state.hero, {
+        gold: res.goldTotal ?? (state.hero ? state.hero.gold : 0),
+        heroLevel: res.heroLevel ?? (state.hero ? state.hero.heroLevel : 1),
+        heroXp: res.heroXp ?? (state.hero ? state.hero.heroXp : 0),
+      });
+    } catch (e) {
+      if (e.status === 409) {
+        // Já creditado antes (repetição da mesma aventura): vale a fórmula;
+        // busca os totais atuais do herói no servidor.
+        try { state.hero = await api("/api/hero"); } catch { /* segue com os valores locais */ }
+      } else if (e.status === 429) {
+        gold = 0;
+        creditNote = "Limite diário de ouro atingido (360 🪙/dia) — o ouro desta vitória não foi creditado.";
+      } else {
+        creditNote = "Não foi possível confirmar a recompensa no servidor — os valores mostrados são os da batalha.";
+      }
+    }
+  } else {
+    const gh = loadGuestHero();
+    gh.gold += gold;
+    addHeroXp(gh, xp);
+    saveGuestHero(gh);
+    state.hero = Object.assign({}, state.hero, gh);
+  }
+  r.adventureXp += xp;
+  r.adventureGold += gold;
+  // Vida recuperada na hora da recompensa (+10, até o máximo).
+  r.heroHp = Math.min(maxHeroHp(), r.heroHp + RPG_KILL_HEAL);
+  if (!game.running || game.rpg !== r) return; // o jogador saiu no meio do crédito
   const next = window.MONSTERS[r.monsterIdx + 1];
   const p = $("#rpg-panel");
   const last = r.monsterIdx === 2;
+  const hero = state.hero || { gold: 0, potions: 0 };
+  const kill = r.lastKill;
   p.innerHTML = `
     <div class="card highlight" style="text-align:center">
-      <h2>🎉 Monstro derrotado: ${monster().name}!</h2>
+      <h2>🎉 Monstro derrotado: ${m.name}!</h2>
       <div class="stats">
-        <div class="stat"><b>${r.damageDealt}</b><span>Dano causado</span></div>
-        <div class="stat"><b>${r.crits}</b><span>Críticos</span></div>
-        <div class="stat"><b>${r.biggestCombo}</b><span>Maior combo</span></div>
-        <div class="stat"><b>${accuracy()}%</b><span>Precisão</span></div>
+        <div class="stat"><b>${kill.damage}</b><span>Dano nesta luta</span></div>
+        <div class="stat"><b>${kill.crits}</b><span>Críticos</span></div>
+        <div class="stat"><b>${kill.biggestCombo}</b><span>Maior combo</span></div>
+        <div class="stat"><b>${accuracy()}%</b><span>Precisão até aqui</span></div>
         <div class="stat"><b>+${xp} XP</b><span>Recompensa</span></div>
         <div class="stat"><b>+${gold} 🪙</b><span>Ouro</span></div>
       </div>
-      <p class="muted">Vida recuperada: +${healed}. ${next ? `Próximo oponente: ${next.emoji} ${next.name} (vida ${next.hp}, dano ${next.damage}).` : "Você venceu todos os monstros!"}</p>
+      <div class="reward-hero">
+        <div class="small muted">Sua vida: <b id="reward-hero-hp-text">${r.heroHp}/${maxHeroHp()}</b> <span class="ok">(+${RPG_KILL_HEAL} recuperados)</span></div>
+        <div class="hpbar hero"><i id="reward-hero-hp-fill" style="width:${(r.heroHp / maxHeroHp()) * 100}%"></i></div>
+        <p class="small muted">Seu ouro: <b id="reward-gold">${hero.gold} 🪙</b> · Poções: <b id="reward-potions">${hero.potions}</b></p>
+      </div>
+      ${creditNote ? `<p class="small" style="color:var(--gold)">${creditNote}</p>` : ""}
+      ${next ? `
+      <div class="card rpg-next-card">
+        <div class="rpg-medallion small" aria-hidden="true">${next.emoji}</div>
+        <div><b>Próximo oponente: ${next.name}</b><div class="small muted">Vida ${next.hp} · contra-ataque ${next.damage} por erro</div><div class="small muted">${next.taunt || ""}</div></div>
+      </div>` : `<p class="muted">Você venceu todos os monstros!</p>`}
       <div class="row" style="justify-content:center; margin-top:12px">
         ${!last ? `<button class="btn" id="btn-continue">⚔️ Continuar batalhando</button>` : `<button class="btn" id="btn-continue">🏆 Ver resultado final</button>`}
-        ${state.hero && state.hero.potions > 0 ? `<button class="btn ghost" id="btn-use-potion">🧪 Usar poção (+30 vida) — ${state.hero.potions} disponível(is)</button>` : ""}
+        <button class="btn ghost" id="btn-use-potion" ${(hero.potions || 0) > 0 ? "" : "disabled"}>${(hero.potions || 0) > 0 ? `🧪 Usar poção (+30 vida) — ${hero.potions} disponível(is)` : "🧪 Sem poções — compre na loja abaixo"}</button>
         <button class="btn ghost" id="btn-rpg-shop">🛒 Loja do herói</button>
       </div>
       <div id="rpg-shop-inline" style="display:none; margin-top:12px"></div>
@@ -970,28 +1107,40 @@ function onMonsterDefeated() {
     r.waitingReward = false;
     game.paused = false;
     game.startTime = Date.now();
+    const pb = $("#btn-pause");
+    if (pb) { pb.disabled = false; pb.textContent = "⏸ Pausar"; }
     phraseEl.style.display = "block";
     input.style.display = "block";
     if (last) return endGame();
     r.monsterIdx++;
     r.monsterHp = window.MONSTERS[r.monsterIdx].hp;
     r.combo = 0;
-    r.heroHp = Math.min(maxHeroHp(), r.heroHp + healed);
+    r.killDamage = 0; r.killCrits = 0; r.killBiggestCombo = 0;
     renderRpgPanel();
     setPhrase(nextPhraseForMode()); // a nova frase só aparece agora
     input.focus();
   });
   const pot = $("#btn-use-potion");
   if (pot) pot.addEventListener("click", async () => {
+    if (pot.disabled) return;
+    pot.disabled = true; // evita duplo clique enquanto processa
     try {
-      const res = await api("/api/hero/potion", "POST");
-      state.hero.potions = res.potions;
-      r.heroHp = Math.min(maxHeroHp(), r.heroHp + res.healed);
-      renderRpgPanel();
-      pot.textContent = `🧪 Poção usada! Vida: ${r.heroHp} — ${res.potions} restante(s)`;
-      pot.disabled = true;
-      showToast(`Poção usada! Vida: ${r.heroHp}`);
-    } catch (e) { alert(e.message); }
+      let healed = POTION_HEAL;
+      if (state.user) {
+        const res = await api("/api/hero/potion", "POST", { adventureId: r.adventureId });
+        healed = res.healed ?? POTION_HEAL;
+        state.hero.potions = res.potions;
+      } else {
+        const gh = loadGuestHero();
+        if (!gh.potions) throw new Error("Você não tem poções.");
+        gh.potions -= 1;
+        saveGuestHero(gh);
+        state.hero.potions = gh.potions;
+      }
+      r.heroHp = Math.min(maxHeroHp(), r.heroHp + healed);
+      updateRewardHeroDisplays(); // só os mostradores — a tela de recompensa fica intacta
+      showToast(`Poção usada! Vida: ${r.heroHp}/${maxHeroHp()}`);
+    } catch (e) { alert(e.message); updateRewardHeroDisplays(); }
   });
   const shop = $("#btn-rpg-shop");
   if (shop) shop.addEventListener("click", () => {
@@ -1002,29 +1151,71 @@ function onMonsterDefeated() {
     if (open) renderRpgShopInline();
   });
 }
+// ---------- Loja do herói (compartilhada: Configurações, Início e recompensa) ----------
+function shopItemsHtml(h) {
+  const shop = (h && h.shop) || SHOP_COSTS;
+  const cost = (arr, lvl) => lvl >= 4 ? "MÁX" : arr[lvl] + " 🪙";
+  const wl = h.weaponLevel || 0, al = h.armorLevel || 0;
+  return `
+    <p>Seu ouro: <b class="shop-gold">${h.gold} 🪙</b> · Poções: <b>${h.potions}</b> · Arma: <b>nível ${wl}</b> · Armadura: <b>nível ${al}</b></p>
+    <div class="shop-item"><div><b>⚔️ Arma nível ${wl + 1}</b><div class="small muted">+3 de dano por letra · crítico mais forte (+0,5× por nível) · bônus maior ao completar frases (+5 por nível)</div></div><button class="btn small" data-buy="weapon" ${wl >= 4 || h.gold < (shop.weapon[wl] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.weapon, wl)}</button></div>
+    <div class="shop-item"><div><b>🛡️ Armadura nível ${al + 1}</b><div class="small muted">Reduz o dano do contra-ataque do monstro em 1 por nível</div></div><button class="btn small" data-buy="armor" ${al >= 4 || h.gold < (shop.armor[al] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.armor, al)}</button></div>
+    <div class="shop-item"><div><b>🧪 Poção</b><div class="small muted">Recupera 30 de vida entre as lutas</div></div><button class="btn small" data-buy="potion" ${h.gold < shop.potion ? "disabled" : ""}>Comprar — ${shop.potion} 🪙</button></div>`;
+}
+async function buyShopItem(item) {
+  if (state.user) {
+    const res = await api("/api/hero/buy", "POST", { item });
+    state.hero = Object.assign({}, state.hero, { gold: res.gold, weaponLevel: res.weaponLevel, armorLevel: res.armorLevel, potions: res.potions });
+    return;
+  }
+  // Convidado: loja local, com os mesmos preços — sem chamada ao servidor.
+  const h = loadGuestHero();
+  const lvl = item === "weapon" ? h.weaponLevel : item === "armor" ? h.armorLevel : 0;
+  const cost = item === "potion" ? SHOP_COSTS.potion : SHOP_COSTS[item][lvl];
+  if ((item === "weapon" && h.weaponLevel >= 4) || (item === "armor" && h.armorLevel >= 4)) throw new Error("Esse item já está no nível máximo.");
+  if (h.gold < cost) throw new Error(`Você precisa de ${cost} de ouro.`);
+  h.gold -= cost;
+  if (item === "weapon") h.weaponLevel += 1;
+  if (item === "armor") h.armorLevel += 1;
+  if (item === "potion") h.potions += 1;
+  saveGuestHero(h);
+  state.hero = Object.assign({}, state.hero, h);
+}
+function bindShopButtons(container, afterBuy) {
+  container.querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", async () => {
+    try { await buyShopItem(b.dataset.buy); if (afterBuy) afterBuy(); showToast("Compra realizada!"); }
+    catch (e) { alert(e.message); }
+  }));
+}
+async function renderHomeShop() {
+  const el = $("#home-shop");
+  if (!el) return;
+  let h = null;
+  if (state.user) {
+    try { h = state.hero = await api("/api/hero"); }
+    catch { el.innerHTML = "<p class='muted'>Não foi possível carregar a loja agora.</p>"; return; }
+  } else {
+    h = Object.assign({}, loadGuestHero(), { shop: SHOP_COSTS });
+  }
+  el.innerHTML = shopItemsHtml(h);
+  bindShopButtons(el, () => renderHomeShop());
+}
+// Loja entre as lutas: recria SÓ a caixa da loja e atualiza os mostradores
+// da tela de recompensa no lugar — o cartão de recompensa nunca é refeito (F10).
 async function renderRpgShopInline() {
   const box = $("#rpg-shop-inline");
   if (!box) return;
-  if (!state.user || !state.hero || !state.hero.shop) {
-    box.innerHTML = "<p class='muted'>Entre na sua conta para usar a loja do herói.</p>";
-    return;
-  }
-  try {
-    const h = state.hero = await api("/api/hero");
-    const cost = (arr, lvl) => lvl >= 4 ? "MÁX" : arr[lvl] + " 🪙";
-    box.innerHTML = `
-      <div class="card" style="text-align:left">
-        <h3 style="margin-top:0">🛒 Loja do herói</h3>
-        <p>Seu ouro: <b>${h.gold} 🪙</b> · Poções: <b>${h.potions}</b> · Arma: <b>nível ${h.weaponLevel}</b> · Armadura: <b>nível ${h.armorLevel}</b></p>
-        <div class="shop-item"><div><b>⚔️ Arma nível ${h.weaponLevel + 1}</b><div class="small muted">+4 de dano por letra certa</div></div><button class="btn small" data-buy="weapon" ${h.weaponLevel >= 4 || h.gold < (h.shop.weapon[h.weaponLevel] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(h.shop.weapon, h.weaponLevel)}</button></div>
-        <div class="shop-item"><div><b>🛡️ Armadura nível ${h.armorLevel + 1}</b><div class="small muted">−1 de dano do monstro por nível</div></div><button class="btn small" data-buy="armor" ${h.armorLevel >= 4 || h.gold < (h.shop.armor[h.armorLevel] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(h.shop.armor, h.armorLevel)}</button></div>
-        <div class="shop-item"><div><b>🧪 Poção</b><div class="small muted">Recupera 30 de vida entre as lutas</div></div><button class="btn small" data-buy="potion" ${h.gold < h.shop.potion ? "disabled" : ""}>Comprar — ${h.shop.potion} 🪙</button></div>
-      </div>`;
-    box.querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", async () => {
-      try { await api("/api/hero/buy", "POST", { item: b.dataset.buy }); state.hero = await api("/api/hero"); renderRpgShopInline(); showToast("Compra realizada!"); }
-      catch (e) { alert(e.message); }
-    }));
-  } catch { box.innerHTML = "<p class='muted'>Não foi possível carregar a loja agora.</p>"; }
+  if (state.user) { try { state.hero = await api("/api/hero"); } catch { /* usa o estado atual */ } }
+  const h = state.hero || Object.assign({}, loadGuestHero(), { shop: SHOP_COSTS });
+  box.innerHTML = `
+    <div class="card" style="text-align:left">
+      <h3 style="margin-top:0">🛒 Loja do herói</h3>
+      ${shopItemsHtml(h)}
+    </div>`;
+  bindShopButtons(box, () => {
+    renderRpgShopInline();
+    updateRewardHeroDisplays();
+  });
 }
 
 // ---------- fim de partida ----------
@@ -1034,11 +1225,14 @@ async function endGame() {
   const seconds = nowElapsed() / 1000;
   const ppm = currentPpm();
   const acc = accuracy();
-  const stars = acc >= 95 && ppm >= 50 ? 3 : acc >= 85 && ppm >= 30 ? 2 : 1;
   const rpgWon = game.mode === "rpg" && game.rpg && game.rpg.monstersDefeated >= 3;
+  // Derrota no RPG: 0 estrelas e 0 XP da partida.
+  const stars = game.mode === "rpg" && !rpgWon ? 0
+    : acc >= 95 && ppm >= 50 ? 3 : acc >= 85 && ppm >= 30 ? 2 : 1;
   const payload = {
     mode: game.mode, ppm, accuracy: acc, seconds,
     correct: game.correct, errors: game.errors, errorKeys: game.errorKeys,
+    adventureId: game.mode === "rpg" && game.rpg ? game.rpg.adventureId : undefined,
     rpg: game.mode === "rpg" ? { monstersDefeated: game.rpg ? game.rpg.monstersDefeated : 0, won: rpgWon } : undefined,
   };
   let saved = null;
@@ -1059,18 +1253,18 @@ async function endGame() {
   }
   // Logged-in RPG: refresh hero so the shop never shows stale gold (6c).
   if (state.user && game.mode === "rpg") { try { state.hero = await api("/api/hero"); } catch { /* segue */ } }
+  // XP da partida: no RPG, a SOMA do XP já creditado por monstro (vitória)
+  // ou 0 (derrota) — nunca uma fórmula recalculada aqui. O ouro/XP do RPG já
+  // foi creditado por monstro na tela de recompensa (F2); /api/saveResult só
+  // registra a partida e não credita economia.
   let xp;
-  if (!state.user && game.mode === "diario") xp = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10;
+  if (game.mode === "rpg") xp = rpgWon ? (game.rpg ? game.rpg.adventureXp : 0) : 0;
+  else if (!state.user && game.mode === "diario") xp = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10;
   else xp = saved ? saved.xpEarned : 10 + Math.round(ppm / 2) + stars * 5;
-  // Guest RPG: persist hero state (gold/XP/level) for later account transfer (5a).
-  if (!state.user && game.mode === "rpg") {
-    const gh = loadGuestHero();
-    const defeated = game.rpg ? game.rpg.monstersDefeated : 0;
-    gh.gold += Math.min(150, defeated * 40);
-    gh.heroXp += xp;
-    while (gh.heroXp >= gh.heroLevel * 100) { gh.heroXp -= gh.heroLevel * 100; gh.heroLevel += 1; }
-    saveGuestHero(gh);
-    state.hero = Object.assign({}, state.hero, { gold: gh.gold, heroXp: gh.heroXp, heroLevel: gh.heroLevel });
+  if (game.mode === "rpg") {
+    showRpgEnd({ ppm, acc, seconds, stars, xp, won: rpgWon });
+    renderHome();
+    return;
   }
   $("#res-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   const resSub = $("#res-subtitle");
@@ -1099,6 +1293,28 @@ async function endGame() {
   $("#btn-home").onclick = () => showView("home");
   showView("result");
   renderHome();
+}
+
+// Tela final própria da Aventura RPG (F5): vitória e derrota distintas.
+function showRpgEnd({ ppm, acc, seconds, stars, xp, won }) {
+  const r = game.rpg;
+  const defeated = r ? r.monstersDefeated : 0;
+  $("#rpg-end-art").textContent = won ? "🏆" : "💀";
+  $("#rpg-end-title").textContent = won ? "Vitória! Você derrotou os 3 monstros!" : "Derrota — o monstro venceu desta vez";
+  $("#rpg-end-sub").textContent = won
+    ? "A aventura está completa. Seu herói fica com o ouro e o XP conquistados em cada batalha."
+    : `Você derrotou ${defeated} de 3 monstros.${defeated > 0 ? " O ouro e o XP das batalhas vencidas continuam com o seu herói." : " Treine um pouco mais e tente de novo!"}`;
+  $("#rpg-end-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  $("#rpg-end-damage").textContent = r ? r.damageDealt : 0;
+  $("#rpg-end-crits").textContent = r ? r.crits : 0;
+  $("#rpg-end-combo").textContent = r ? r.biggestCombo : 0;
+  $("#rpg-end-acc").textContent = acc + "%";
+  $("#rpg-end-ppm").textContent = ppm;
+  $("#rpg-end-time").textContent = seconds.toFixed(1) + "s";
+  $("#rpg-end-xp").textContent = "+" + xp;
+  $("#rpg-end-gold").textContent = (r ? r.adventureGold : 0) + " 🪙";
+  $("#rpg-end-defeated").textContent = defeated + "/3";
+  showView("rpg-end");
 }
 
 async function shareResult(ppm, acc, stars, xp) {
@@ -1147,7 +1363,19 @@ async function renderProgress() {
 async function renderHeroSummary(p) {
   const el = $("#hero-summary");
   if (!el) return;
-  if (!state.user) { el.innerHTML = "<p class='muted'>Entre na sua conta para ver seu herói — nível, arma, armadura, ouro e poções.</p>"; return; }
+  if (!state.user) {
+    // Convidado: resumo do herói local (F7), em vez do convite de login.
+    const gh = loadGuestHero();
+    el.innerHTML = `<div class="stats">
+    <div class="stat"><b>${gh.heroLevel}</b><span>Nível do herói</span></div>
+    <div class="stat"><b>${gh.heroXp}/${heroLevelNeed(gh.heroLevel)}</b><span>XP do herói</span></div>
+    <div class="stat"><b>${gh.weaponLevel}</b><span>Arma</span></div>
+    <div class="stat"><b>${gh.armorLevel}</b><span>Armadura</span></div>
+    <div class="stat"><b>${gh.gold} 🪙</b><span>Ouro</span></div>
+    <div class="stat"><b>${gh.potions} 🧪</b><span>Poções</span></div>
+  </div><p class="small muted">Herói de convidado, salvo neste aparelho. Crie uma conta para sincronizá-lo — e use a Loja do herói na tela inicial.</p>`;
+    return;
+  }
   let h = (p && p.hero) || null;
   if (!h && p && p.heroLevel !== undefined) h = { heroLevel: p.heroLevel, heroXp: p.heroXp, weaponLevel: p.weaponLevel, armorLevel: p.armorLevel, gold: p.gold, potions: p.potions };
   if (!h) h = state.hero;
@@ -1289,20 +1517,18 @@ $("#btn-hardcore-cancel").addEventListener("click", () => $("#hardcore-modal").c
 
 async function renderShop() {
   const el = $("#shop");
-  if (!state.user) { el.innerHTML = "<p class='muted'>Entre na sua conta para usar a loja do herói.</p>"; return; }
-  try {
-    const h = state.hero = await api("/api/hero");
-    const cost = (arr, lvl) => lvl >= 4 ? "MÁX" : arr[lvl] + " 🪙";
-    el.innerHTML = `
-      <p>Seu ouro: <b>${h.gold} 🪙</b> · Poções: <b>${h.potions}</b> · Arma: <b>nível ${h.weaponLevel}</b> · Armadura: <b>nível ${h.armorLevel}</b></p>
-      <div class="shop-item"><div><b>⚔️ Arma nível ${h.weaponLevel + 1}</b><div class="small muted">+4 de dano por letra certa</div></div><button class="btn small" data-buy="weapon" ${h.weaponLevel >= 4 || h.gold < (h.shop.weapon[h.weaponLevel] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(h.shop.weapon, h.weaponLevel)}</button></div>
-      <div class="shop-item"><div><b>🛡️ Armadura nível ${h.armorLevel + 1}</b><div class="small muted">−1 de dano do monstro por nível</div></div><button class="btn small" data-buy="armor" ${h.armorLevel >= 4 || h.gold < (h.shop.armor[h.armorLevel] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(h.shop.armor, h.armorLevel)}</button></div>
-      <div class="shop-item"><div><b>🧪 Poção</b><div class="small muted">Recupera 30 de vida entre as lutas</div></div><button class="btn small" data-buy="potion" ${h.gold < h.shop.potion ? "disabled" : ""}>Comprar — ${h.shop.potion} 🪙</button></div>`;
-    el.querySelectorAll("[data-buy]").forEach((b) => b.addEventListener("click", async () => {
-      try { await api("/api/hero/buy", "POST", { item: b.dataset.buy }); renderShop(); showToast("Compra realizada!"); if (state.progress) state.progress = await api("/api/progress"); }
-      catch (e) { alert(e.message); }
-    }));
-  } catch { el.innerHTML = "<p class='muted'>Não foi possível carregar a loja agora.</p>"; }
+  if (!el) return;
+  let h = null;
+  if (state.user) {
+    try { h = state.hero = await api("/api/hero"); }
+    catch { el.innerHTML = "<p class='muted'>Não foi possível carregar a loja agora.</p>"; return; }
+  } else {
+    // Convidado: loja local, com os mesmos preços (F7).
+    h = Object.assign({}, loadGuestHero(), { shop: SHOP_COSTS });
+    state.hero = h;
+  }
+  el.innerHTML = shopItemsHtml(h);
+  bindShopButtons(el, () => renderShop());
 }
 
 // ---------- inicialização ----------

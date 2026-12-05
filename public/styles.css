@@ -464,6 +464,68 @@ body.hardcore-error main { animation: shake .3s; }
   .keycap-wide { min-width: 72px; font-size: .85rem; }
 }
 
+/* ---------- arena da Aventura RPG ---------- */
+.rpg-arena { text-align: center; }
+.rpg-markers { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.rpg-marker {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 52px; height: 52px; font-size: 1.6rem; border-radius: 50%;
+  background: var(--surface2); border: 2px solid var(--border);
+}
+.rpg-marker.current {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface2));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.rpg-marker.done { border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, var(--surface2)); opacity: .85; }
+.rpg-marker.next { opacity: .55; }
+.rpg-marker-sep { color: var(--muted); font-size: 1.3rem; font-weight: 800; }
+.rpg-stage { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: stretch; text-align: left; }
+.rpg-monster-side, .rpg-hero-card {
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px 12px;
+}
+.rpg-monster-side { align-items: center; }
+.rpg-medallion {
+  display: flex; align-items: center; justify-content: center;
+  width: 110px; height: 110px; font-size: 4rem;
+  background: var(--surface);
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-bottom-width: 5px; border-radius: 22px; box-shadow: var(--shadow-key);
+}
+.rpg-medallion.small { width: 64px; height: 64px; font-size: 2.2rem; border-radius: 16px; flex: 0 0 auto; }
+.rpg-speech {
+  position: relative; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; padding: 8px 12px; font-size: .92rem; font-weight: 700;
+  max-width: 280px; text-align: center;
+}
+.rpg-speech::before {
+  content: ""; position: absolute; top: -7px; left: 50%;
+  transform: translateX(-50%) rotate(45deg); width: 12px; height: 12px;
+  background: var(--surface); border-left: 1px solid var(--border); border-top: 1px solid var(--border);
+}
+.rpg-monster-name { font-size: 1.05rem; }
+.rpg-monster-side .hpbar, .rpg-hero-card .hpbar { width: 100%; }
+.rpg-hero-head { display: flex; justify-content: space-between; align-items: baseline; }
+.rpg-seals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
+.rpg-seal {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+  padding: 4px 10px; font-size: .85rem; font-weight: 800;
+}
+.combo-bar-wrap { margin-top: 14px; text-align: left; }
+.combo-bar { height: 12px; background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+.combo-bar i { display: block; height: 100%; background: var(--gold); transition: width .2s ease; }
+.rpg-next-card { display: flex; gap: 12px; align-items: center; text-align: left; margin: 12px auto 0; max-width: 480px; }
+.rpg-end-art { font-size: 4rem; line-height: 1; margin: 6px 0 2px; }
+.reward-hero { max-width: 480px; margin: 0 auto; text-align: left; }
+.reward-hero .hpbar { margin: 4px 0 8px; }
+@media (max-width: 600px) {
+  .rpg-stage { grid-template-columns: 1fr; }
+  .rpg-medallion { width: 92px; height: 92px; font-size: 3.4rem; }
+}
+
 /* ---------- desktop: respiro extra ---------- */
 @media (min-width: 601px) {
   #tabbar { display: none; }

@@ -249,7 +249,7 @@ window.DAILY = [
 ];
 
 window.MONSTERS = [
-  { name: "Rato da Caverna", hp: 200, damage: 6, emoji: "🐀" },
-  { name: "Goblin Trapaceiro", hp: 300, damage: 8, emoji: "👺" },
-  { name: "Dragão das Sombras", hp: 440, damage: 10, emoji: "🐉" },
+  { name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", taunt: "Squeak! Vou roer todas as suas letras!" },
+  { name: "Goblin Trapaceiro", hp: 420, damage: 10, emoji: "👺", taunt: "Hehe! Suas letras são minhas agora!" },
+  { name: "Dragão das Sombras", hp: 600, damage: 12, emoji: "🐉", taunt: "ROAR! Ninguém passa pelo Dragão das Sombras!" },
 ];

@@ -60,6 +60,12 @@
 
     <h2>Escolha um modo</h2>
     <div class="grid" id="mode-grid"></div>
+
+    <div class="card" id="home-shop-card">
+      <h2 style="margin-top:0">🛒 Loja do herói</h2>
+      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. A loja também aparece entre as lutas, na tela de recompensa.</p>
+      <div id="home-shop"></div>
+    </div>
   </section>
 
   <!-- JOGO -->
@@ -108,6 +114,32 @@
         <button class="btn ghost" id="btn-home">Início</button>
       </div>
       <p class="muted" id="res-daily-note" style="margin-top:12px"></p>
+    </div>
+  </section>
+
+  <!-- FIM DA AVENTURA RPG -->
+  <section class="view" id="view-rpg-end">
+    <div class="card" style="text-align:center">
+      <div class="rpg-end-art" id="rpg-end-art">🏆</div>
+      <h1 id="rpg-end-title">Vitória!</h1>
+      <p class="muted" id="rpg-end-sub"></p>
+      <div class="stars" id="rpg-end-stars">★★★</div>
+      <div class="stats">
+        <div class="stat"><b id="rpg-end-damage">0</b><span>Dano causado</span></div>
+        <div class="stat"><b id="rpg-end-crits">0</b><span>Críticos</span></div>
+        <div class="stat"><b id="rpg-end-combo">0</b><span>Maior combo</span></div>
+        <div class="stat"><b id="rpg-end-acc">0%</b><span>Precisão</span></div>
+        <div class="stat"><b id="rpg-end-ppm">0</b><span>PPM</span></div>
+        <div class="stat"><b id="rpg-end-time">0s</b><span>Tempo</span></div>
+        <div class="stat"><b id="rpg-end-xp">0</b><span>XP ganho</span></div>
+        <div class="stat"><b id="rpg-end-gold">0 🪙</b><span>Ouro ganho</span></div>
+        <div class="stat"><b id="rpg-end-defeated">0/3</b><span>Monstros</span></div>
+      </div>
+      <div class="row" style="justify-content:center; margin-top:14px">
+        <button class="btn" id="btn-rpg-again">⚔️ Jogar novamente</button>
+        <button class="btn ghost" id="btn-rpg-ranking">🏆 Ver ranking</button>
+        <button class="btn ghost" id="btn-rpg-home">🏠 Voltar ao início</button>
+      </div>
     </div>
   </section>
 
@@ -169,7 +201,7 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Aventura RPG</h2>
-      <p>Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrote os 3 monstros para vencer. Você ganha <b>ouro</b> nas batalhas e pode gastá-lo na <b>Loja do herói</b> (arma, armadura e poções) — a loja também aparece entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
+      <p>Cada letra certa ataca o monstro (6 de dano) e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrote os 3 monstros para vencer. Derrotar um monstro dá <b>40 de ouro</b> e de <b>45 a 75 XP</b>, e recupera 10 de vida. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Dica de teclado</h2>
@@ -336,9 +368,9 @@
 <div class="modal-bg" id="rpg-intro-modal">
   <div class="modal">
     <h2>⚔️ Aventura RPG</h2>
-    <p>Você vai batalhar contra <b>3 monstros em sequência</b>. Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar você.</p>
-    <p>A cada <b>12 acertos seguidos</b> você dá um <b>golpe crítico</b> com dano multiplicado — e o crítico fica mais forte conforme o nível da sua arma. Completar uma frase inteira dá um golpe bônus no monstro.</p>
-    <p>Derrotar um monstro dá XP, <b>ouro</b> e recupera parte da sua vida. Use o ouro na <b>Loja do herói</b> para melhorar a arma, a armadura e comprar <b>poções</b> (+30 de vida) — a loja também aparece entre as lutas, na tela de recompensa. Subir de nível aumenta sua vida máxima.</p>
+    <p>Você vai batalhar contra <b>3 monstros em sequência</b> — Rato da Caverna (280 de vida), Goblin Trapaceiro (420) e Dragão das Sombras (600). Cada letra certa ataca o monstro (6 de dano, mais com a arma) e cada erro faz o monstro contra-atacar você.</p>
+    <p>A cada <b>12 acertos seguidos</b> você dá um <b>golpe crítico</b> com dano multiplicado — e o crítico fica mais forte conforme o nível da sua arma. Completar uma frase inteira dá um golpe bônus no monstro, que também cresce com a arma.</p>
+    <p>Derrotar um monstro dá de <b>45 a 75 XP</b>, <b>40 de ouro</b> e recupera <b>10 de vida</b>. Use o ouro na <b>Loja do herói</b> para melhorar a arma, a armadura e comprar <b>poções</b> (+30 de vida) — a loja também aparece entre as lutas, na tela de recompensa. Subir de nível aumenta sua vida máxima.</p>
     <p class="muted">Derrote os 3 monstros para vencer. Se sua vida chegar a zero, a batalha termina.</p>
     <div class="row" style="margin-top:16px">
       <button class="btn" id="btn-rpg-start">Entrar na batalha</button>
