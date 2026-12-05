@@ -30,8 +30,13 @@ class PostgresDb implements AsyncDb {
     this.pool = new Pool({ connectionString: url, max: 10 });
   }
   async run(sql: string, params: unknown[] = []) {
-    const res = await this.pool.query(pgPlaceholders(sql), params as never[]);
-    return { changes: res.rowCount ?? 0, lastInsertRowid: 0 };
+    // Único INSERT que precisa do id gerado: users (PK "id").
+    // progress/settings têm PK user_id e as demais tabelas não usam o id.
+    const isUsersInsert = /^\s*INSERT\s+INTO\s+users\b/i.test(sql);
+    const finalSql = isUsersInsert ? `${sql} RETURNING id` : sql;
+    const res = await this.pool.query(pgPlaceholders(finalSql), params as never[]);
+    const lastInsertRowid = isUsersInsert ? Number(res.rows[0]?.id ?? 0) : 0;
+    return { changes: res.rowCount ?? 0, lastInsertRowid };
   }
   async get<T = Row>(sql: string, params: unknown[] = []): Promise<T | undefined> {
     const res = await this.pool.query(pgPlaceholders(sql), params as never[]);
@@ -151,14 +156,30 @@ const SCHEMA_PG = SCHEMA
 
 /** Abre o banco (SQLite local ou Postgres via DATABASE_URL) e aplica o schema. */
 export async function openDb(): Promise<AsyncDb> {
+  let db: AsyncDb;
   if (process.env.DATABASE_URL) {
-    const db = new PostgresDb(process.env.DATABASE_URL);
+    db = new PostgresDb(process.env.DATABASE_URL);
     await db.exec(SCHEMA_PG);
-    return db;
+  } else {
+    const file = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "mestre.db");
+    db = new SqliteDb(file);
+    await db.exec(SCHEMA);
   }
-  const file = process.env.DATABASE_PATH || path.join(process.cwd(), "data", "mestre.db");
-  const db = new SqliteDb(file);
-  await db.exec(SCHEMA);
+  // Migração: coluna display_name em users. No-op quando já existe.
+  try {
+    await db.exec("ALTER TABLE users ADD COLUMN display_name TEXT");
+  } catch {
+    // coluna já existe
+  }
+  // Índices para as consultas mais usadas (ranking, progresso, diário).
+  try {
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_results_user ON results(user_id)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_results_user_mode ON results(user_id, mode)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_daily_user_date ON daily_results(user_id, play_date)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token)");
+  } catch {
+    // índices já existem ou não puderam ser criados; segue sem eles
+  }
   return db;
 }
 

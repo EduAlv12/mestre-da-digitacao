@@ -66,6 +66,7 @@ let db: AsyncDb;
 interface AuthedRequest extends Request {
   userId?: number;
   username?: string;
+  displayName?: string;
 }
 
 async function auth(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -81,10 +82,11 @@ async function auth(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!sess || new Date(sess.expires_at).getTime() < Date.now()) {
     return res.status(401).json({ error: "Sessão expirada." });
   }
-  const user = await db.get<{ id: number; username: string }>("SELECT id, username FROM users WHERE id = ?", [sess.user_id]);
+  const user = await db.get<{ id: number; username: string; display_name: string | null }>("SELECT id, username, display_name FROM users WHERE id = ?", [sess.user_id]);
   if (!user) return res.status(401).json({ error: "Usuário não encontrado." });
   req.userId = user.id;
   req.username = user.username;
+  req.displayName = user.display_name ?? user.username;
   next();
 }
 
@@ -142,7 +144,7 @@ async function applyResult(
   const p = await getProgress(userId);
   const stars = starsFor(r.ppm, r.accuracy);
   let xpEarned = 10 + Math.round(r.ppm / 2) + stars * 5;
-  if (r.mode === "diario") xpEarned = 30 + (new Date().getDate() % 31); // prêmio diário: 30–60 XP
+  if (r.mode === "diario") xpEarned = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10; // prêmio diário: 30–60 XP com 2+ estrelas; senão 10 XP de participação
   if (r.mode === "rpg") {
     xpEarned = Math.min(200, 20 + (r.rpg?.monstersDefeated ?? 0) * 25);
     p.gold += Math.min(150, (r.rpg?.monstersDefeated ?? 0) * 40);
@@ -205,7 +207,7 @@ async function applyResult(
 // ---------- rotas de conta ----------
 
 app.post("/api/register", async (req, res) => {
-  const { username, password } = req.body ?? {};
+  const { username, password, displayName } = req.body ?? {};
   if (typeof username !== "string" || username.trim().length < 3 || username.trim().length > 20) {
     return res.status(400).json({ error: "O nome de usuário precisa ter de 3 a 20 caracteres." });
   }
@@ -216,12 +218,19 @@ app.post("/api/register", async (req, res) => {
     return res.status(400).json({ error: "A senha precisa ter ao menos 6 caracteres." });
   }
   const name = username.trim();
+  const display = typeof displayName === "string" && displayName.trim().length > 0
+    ? displayName.trim().slice(0, 30)
+    : name;
   const exists = await db.get("SELECT id FROM users WHERE username = ?", [name]);
   if (exists) return res.status(409).json({ error: "Esse nome de usuário já está em uso." });
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = hashPassword(password, salt);
-  const info = await db.run("INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)", [name, hash, salt]);
+  const info = await db.run("INSERT INTO users (username, password_hash, salt, display_name) VALUES (?, ?, ?, ?)", [name, hash, salt, display]);
   const userId = info.lastInsertRowid;
+  if (!userId) {
+    console.error("Registro falhou: INSERT em users não retornou id.");
+    return res.status(500).json({ error: "Não foi possível criar a conta. Tente novamente." });
+  }
   await ensureProgress(userId);
   res.status(201).json({ ok: true, userId });
 });
@@ -253,7 +262,7 @@ app.post("/api/logout", auth, async (req: AuthedRequest, res) => {
 });
 
 app.get("/api/me", auth, async (req: AuthedRequest, res) => {
-  res.json({ username: req.username, userId: req.userId });
+  res.json({ username: req.username, userId: req.userId, displayName: req.displayName ?? req.username });
 });
 
 // ---------- progresso e partidas ----------
@@ -335,26 +344,77 @@ app.get("/api/daily", auth, async (req: AuthedRequest, res) => {
   });
 });
 
-// Reivindicar progresso de convidado: envia as partidas feitas sem conta.
+// Reivindicar progresso de convidado: envia as partidas feitas sem conta,
+// além das configurações, do estado do herói (ouro/XP de RPG) e do diário feito no dia.
+// Tudo o que o convidado conquistou neste aparelho passa para a conta.
 app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
   const userId = req.userId as number;
   const results = Array.isArray(req.body?.results) ? req.body.results : [];
   let claimed = 0;
+  let dailyClaimed = false;
   for (const r of results.slice(0, 200)) {
     const mode = String(r.mode || "classico");
-    if (mode === "diario") continue; // o diário só vale feito na conta
     const ppm = Math.max(0, Math.min(400, Math.round(Number(r.ppm) || 0)));
     const accuracy = Math.max(0, Math.min(100, Number(r.accuracy) || 0));
+    if (mode === "diario") {
+      // O diário só vale uma vez por dia: se já foi feito na conta, não transfere de novo.
+      const done = await db.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, todayStr()]);
+      if (done) continue;
+      dailyClaimed = true;
+    }
     const { xpEarned, stars } = await applyResult(userId, {
       mode, ppm, accuracy, seconds: Number(r.seconds) || 0,
       correct: Number(r.correct) || 0, errors: Number(r.errors) || 0,
       errorKeys: (r.errorKeys as Record<string, number>) || {}, hour: new Date().getHours(),
+      rpg: mode === "rpg" && r.rpg ? { monstersDefeated: Number(r.rpg.monstersDefeated) || 0, won: Boolean(r.rpg.won) } : undefined,
     });
     await db.run(
       "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [userId, mode, ppm, accuracy, Number(r.seconds) || 0, stars, xpEarned],
     );
+    if (mode === "diario") {
+      await db.run(
+        "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, play_date) DO NOTHING",
+        [userId, todayStr(), ppm, accuracy, xpEarned],
+      );
+    }
     claimed += 1;
+  }
+  // O diário foi feito como convidado mas a partida não veio nos resultados:
+  // marca como feito na conta sem premiar de novo.
+  const dailyDone = String(req.body?.dailyDone || "");
+  if (dailyDone === todayStr() && !dailyClaimed) {
+    await db.run(
+      "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, play_date) DO NOTHING",
+      [userId, dailyDone, 0, 0, 0],
+    );
+  }
+  // Configurações do convidado (tema, som, volume, fonte, vibração).
+  const s = req.body?.settings;
+  if (s && typeof s === "object") {
+    const theme = String(s.theme || "noite-laranja");
+    const sound = String(s.sound || "classico");
+    const volume = ["baixo", "normal", "alto"].includes(String(s.volume)) ? String(s.volume) : "normal";
+    const fontSize = ["pequeno", "medio", "grande"].includes(String(s.fontSize)) ? String(s.fontSize) : "medio";
+    await db.run(
+      `UPDATE settings SET theme=?, sound=?, volume=?, vibration=?, font_size=?, sound_on=?
+       WHERE user_id=?`,
+      [theme, sound, volume, s.vibration === false ? 0 : 1, fontSize, s.soundOn === false ? 0 : 1, userId],
+    );
+  }
+  // Herói do convidado: ouro e XP de RPG ganhos sem conta passam para a conta.
+  const h = req.body?.hero;
+  if (h && typeof h === "object") {
+    const p = await getProgress(userId);
+    p.gold += Math.max(0, Math.round(Number(h.gold) || 0));
+    p.potions += Math.max(0, Math.round(Number(h.potions) || 0));
+    p.heroXp += Math.max(0, Math.round(Number(h.heroXp) || 0));
+    p.heroLevel = Math.max(p.heroLevel, Math.max(1, Math.round(Number(h.heroLevel) || 1)));
+    while (p.heroXp >= p.heroLevel * 100) {
+      p.heroXp -= p.heroLevel * 100;
+      p.heroLevel += 1;
+    }
+    await saveProgress(userId, p);
   }
   res.json({ ok: true, claimed });
 });
@@ -363,7 +423,7 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
 
 app.get("/api/ranking", async (_req, res) => {
   const rows = await db.all<Row>(
-    `SELECT u.username, COALESCE(MAX(r.ppm), 0) AS best_ppm,
+    `SELECT u.username, u.display_name, COALESCE(MAX(r.ppm), 0) AS best_ppm,
             COALESCE(p.xp, 0) AS xp, COALESCE(p.level, 1) AS level,
             COALESCE(p.matches, 0) AS matches,
             pr.last_seen AS last_seen
@@ -371,13 +431,14 @@ app.get("/api/ranking", async (_req, res) => {
      LEFT JOIN results r ON r.user_id = u.id
      LEFT JOIN progress p ON p.user_id = u.id
      LEFT JOIN presence pr ON pr.user_id = u.id
-     GROUP BY u.id, u.username, p.xp, p.level, p.matches, pr.last_seen
+     GROUP BY u.id, u.username, u.display_name, p.xp, p.level, p.matches, pr.last_seen
      ORDER BY best_ppm DESC, xp DESC`,
   );
   const now = Date.now();
   const ranking = rows.map((row, i) => ({
     position: i + 1,
     username: String(row.username),
+    displayName: String((row.display_name as string | null) ?? row.username),
     bestPpm: Number(row.best_ppm),
     xp: Number(row.xp),
     level: Number(row.level),
