@@ -63,7 +63,7 @@
 
     <div class="card" id="home-shop-card">
       <h2 style="margin-top:0">🛒 Loja do herói</h2>
-      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. A loja também aparece entre as lutas, na tela de recompensa.</p>
+      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG para comprar armas, armaduras e poções.</p>
       <div id="home-shop"></div>
     </div>
   </section>
@@ -74,8 +74,7 @@
       <h1>🗺️ Mapa da Aventura</h1>
       <button class="btn ghost small" id="btn-map-home">← Início</button>
     </div>
-    <p class="lead">Sua jornada em três mundos. Derrote os monstros em ordem, siga o caminho e descubra qual final espera por você.</p>
-    <div class="card destiny-card" id="destiny-card"></div>
+    <p class="lead">Sua jornada em três mundos. Derrote os monstros em ordem e liberte o reino.</p>
     <div class="grid" id="world-cards"></div>
     <h2 id="map-world-title">Caverna Sombria</h2>
     <p class="muted" id="map-world-story"></p>
@@ -114,6 +113,13 @@
          direto na frase (verde = certo, vermelho = errado). Toque na frase
          para abrir o teclado do celular. -->
     <div class="phrase" id="phrase" tabindex="0" role="textbox" aria-label="Texto para digitar — toque aqui e digite"></div>
+    <!-- Pré-partida: nada começa sozinho. O jogador lê a frase (e, na
+         batalha, vê o inimigo) com calma e toca em Iniciar — só então vem
+         a contagem "3, 2, 1" e o tempo começa a contar. -->
+    <div id="prematch" style="text-align:center; margin-top:16px" hidden>
+      <button class="btn" id="btn-start-match" type="button">▶ Iniciar</button>
+      <p class="small muted" style="margin-top:10px">Leia a frase com calma — o tempo só começa depois da contagem.</p>
+    </div>
     <input id="type-input" class="type-input-hidden" type="text"
       autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
       aria-label="Captura de teclado">
@@ -232,7 +238,7 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Os modos</h2>
-      <p><b>Clássico:</b> uma frase com calma, ideal para começar. <b>Contra o Tempo:</b> 60 segundos para digitar o máximo de frases. <b>Partida Rápida:</b> 30 segundos de aquecimento. <b>Palavras que Caem:</b> digite cada palavra antes que ela chegue ao chão — você tem 3 vidas. <b>Desafio Diário:</b> um texto por dia, valendo de 30 a 60 XP, só uma vez por dia. <b>Aventura RPG:</b> três mundos com 4 monstros cada, no mapa da aventura. <b>Ondas Infinitas:</b> monstros sem fim, cada onda mais forte. <b>Treino de Teclas:</b> frases com as letras que você mais erra. <b>Números e Pontuação:</b> códigos, valores, datas e frases formais.</p>
+      <p><b>Clássico:</b> uma frase com calma, ideal para começar. <b>Contra o Tempo:</b> 60 segundos para digitar o máximo de frases. <b>Partida Rápida:</b> 30 segundos de aquecimento. <b>Palavras que Caem:</b> digite cada palavra antes que ela chegue ao chão — você tem 3 vidas. <b>Desafio Diário:</b> um texto por dia, valendo de 30 a 60 XP, só uma vez por dia. <b>Aventura RPG:</b> três mundos com 4 monstros cada, no mapa da aventura. <b>Ondas Infinitas:</b> monstros sem fim, cada onda mais forte — fica no mapa da Aventura RPG. <b>Treino de Teclas:</b> frases com as letras que você mais erra. <b>Números e Pontuação:</b> códigos, valores, datas e frases formais.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Modo Hardcore</h2>
@@ -240,10 +246,9 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Aventura RPG</h2>
-      <p>A Aventura RPG agora tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo do Dragão — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro (6 de dano) e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. Completar uma frase dá um golpe bônus no monstro. Subir de nível aumenta sua vida máxima.</p>
-      <p><b>Seu destino:</b> o final depende de como você joga. Vença as batalhas sem deixar sua vida cair abaixo da metade e mantenha a precisão acima de 90% para enfrentar o <b>Dragão das Sombras de verdade</b> e viver o final verdadeiro. Quem chega ferido e com muitos erros enfrenta o <b>Dragão Enfraquecido</b> e outro final. O mapa mostra o seu caminho o tempo todo.</p>
+      <p><b>Como funciona:</b> a Aventura RPG tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo do Dragão — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — pelo botão na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Completar uma frase dá um golpe bônus no monstro.</p>
       <p><b>Habilidades:</b> ao subir de nível, o herói aprende habilidades para usar na batalha — Golpe Duplo (Nv 2), Escudo (Nv 3) e Cura Rápida (Nv 4) — cada uma com seu tempo de espera. <b>Fúria:</b> quando a vida cai abaixo de 25%, o herói entra em Fúria e cada letra causa 50% a mais de dano até se curar. <b>Poções:</b> a Poção recupera 30 de vida (30 de ouro) e a Poção Grande, 60 (55 de ouro).</p>
-      <p><b>Ondas Infinitas:</b> um modo sem fim no mapa: vença onda após onda de monstros cada vez mais fortes. Sua melhor onda fica registrada no Progresso.</p>
+      <p><b>Ondas Infinitas:</b> um modo sem fim no mapa da aventura: vença onda após onda de monstros cada vez mais fortes. Sua melhor onda fica registrada no Progresso.</p>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Dica de teclado</h2>
@@ -333,12 +338,12 @@
         <span class="small muted" id="hardcore-status"></span>
       </div>
     </div>
-    <div class="card">
-      <h2 style="margin-top:0">Teclado do celular — sugestões e autocorreção</h2>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Teclado do celular — sugestões e autocorreção</h2></summary>
       <p class="muted">O jogo aceita uma letra por vez: sugestões do teclado, autocompletar e texto colado são recusados. Para digitar sem interferência, desligue as sugestões e a correção automática do teclado:</p>
       <p><b>Gboard:</b> abra as Configurações do Gboard → Correção de texto → desligue "Mostrar sugestões" e "Correção automática".</p>
       <p><b>Samsung:</b> abra Configurações → Gerenciamento geral → Teclado Samsung → Previsão de texto → desligue.</p>
-    </div>
+    </details>
     <div class="card">
       <h2 style="margin-top:0">Herói — Loja</h2>
       <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida e poção grande, 60, entre as lutas.</p>
@@ -407,6 +412,18 @@
 </div>
 
 
+
+<!-- MODAL DA LOJA DO HERÓI (abre pelo botão em Início, Configurações ou recompensa) -->
+<div class="modal-bg" id="shop-modal">
+  <div class="modal shop-modal">
+    <h2 style="margin-top:0">🛒 Loja do herói</h2>
+    <p class="small muted">Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida e poção grande, 60, entre as lutas.</p>
+    <div id="shop-modal-body"><p class="muted">Carregando a loja…</p></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn ghost" id="shop-modal-close" type="button">Fechar</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" role="status" style="display:none; position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:1000; background:var(--accent, #a9d6e5); color:var(--on-accent, #0b1c26); padding:10px 18px; border-radius:24px; font-weight:600; box-shadow:0 4px 16px rgba(0,0,0,0.35); max-width:90vw; text-align:center;"></div>
 <script src="/phrases.js"></script>

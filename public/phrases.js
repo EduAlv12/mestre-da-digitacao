@@ -86,7 +86,7 @@ window.PHRASES = [
 "O vento frio entrou pela janela aberta",
 "A menina cantou uma música no coral",
 "O pescador contou histórias do mar",
-"A lua iluminou o caminho de volta",
+"A lua iluminou a estrada de volta",
 "O cozinheiro cortou os legumes com habilidade",
 "O aluno estudou matemática até tarde",
 "A costureira bordou flores na toalha branca",
@@ -241,7 +241,7 @@ window.DAILY = [
 "O cheiro de pão fresco pela manhã é um convite para começar bem o dia.",
 "Viajar é descobrir que o mundo é maior do que a nossa rotina.",
 "A leitura antes de dormir acalma a mente e melhora o sono.",
-"Cada erro é uma lição disfarçada de tropeço no caminho.",
+"Cada erro é uma lição disfarçada de tropeço.",
 "A generosidade multiplica tudo aquilo que a gente compartilha.",
 "O tempo passa depressa, por isso vale a pena viver o agora.",
 "Uma boa conversa pode resolver o que o silêncio complicou.",
@@ -287,7 +287,7 @@ window.RPG_WORLDS = [
   },
   {
     id: "castelo", name: "Castelo do Dragão", color: "#f2b8a0", colorDeep: "#b4552d",
-    story: "No alto do castelo, o Dragão das Sombras guarda a última palavra. Como você chega até ele decide como essa história termina.",
+    story: "No alto do castelo, o Dragão das Sombras guarda a última palavra. Suba as torres, derrote seus guardiões e enfrente o chefe final.",
     // O chefe do castelo é dinâmico (RPG_FINAL_BOSSES): as recompensas
     // dele vêm do destino do jogador, não desta tabela.
     rewardGold: [60, 60, 60, 0], rewardXp: [75, 90, 105, 0],
@@ -377,8 +377,9 @@ window.RPG_LOOT_RARITY = {
 };
 
 // Modelos animados dos monstros (SVG inline, sem arquivos externos).
-// Cada modelo tem visual próprio (forma e cores); a animação (balanço,
-// golpe, investida, derrota) é feita por classes CSS no contêiner.
+// Cada modelo tem visual próprio (forma e cores); o balanço fica no desenho
+// interno (.mm) e as reações (golpe, investida, derrota) são classes CSS no
+// contêiner — assim o balanço continua durante e depois de cada golpe.
 window.MONSTER_MODELS = {
   rato: `<svg viewBox="0 0 120 120" class="mm" aria-hidden="true"><ellipse cx="60" cy="78" rx="34" ry="30" fill="#9a9aa5"/><circle cx="38" cy="46" r="14" fill="#9a9aa5"/><circle cx="38" cy="46" r="7" fill="#f4a7b9"/><circle cx="82" cy="46" r="14" fill="#9a9aa5"/><circle cx="82" cy="46" r="7" fill="#f4a7b9"/><circle cx="48" cy="72" r="5" fill="#222"/><circle cx="72" cy="72" r="5" fill="#222"/><ellipse cx="60" cy="86" rx="6" ry="5" fill="#f4a7b9"/><path d="M94 100 Q112 104 108 88" stroke="#9a9aa5" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M30 82 h-14 M32 88 l-13 4 M90 82 h14 M88 88 l13 4" stroke="#c9c9d2" stroke-width="2" stroke-linecap="round"/></svg>`,
   morcego: `<svg viewBox="0 0 120 120" class="mm" aria-hidden="true"><path d="M58 62 L18 34 Q30 58 22 78 Q40 70 54 78 Z" fill="#5b4a8a"/><path d="M62 62 L102 34 Q90 58 98 78 Q80 70 66 78 Z" fill="#5b4a8a"/><ellipse cx="60" cy="66" rx="24" ry="26" fill="#6b5b95"/><path d="M44 52 L52 62 L60 50 L68 62 L76 52" stroke="#6b5b95" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="62" r="5" fill="#ffd166"/><circle cx="70" cy="62" r="5" fill="#ffd166"/><circle cx="50" cy="62" r="2.4" fill="#222"/><circle cx="70" cy="62" r="2.4" fill="#222"/><path d="M52 84 h16 l-4 6 h-8 Z" fill="#fff"/><path d="M52 84 h16" stroke="#222" stroke-width="2"/></svg>`,

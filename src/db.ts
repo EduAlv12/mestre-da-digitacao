@@ -327,6 +327,27 @@ export async function openDb(): Promise<AsyncDb> {
   } catch {
     // coluna já existe
   }
+  // Contadores de batalhas no progresso: monstros do RPG e ondas vencidas.
+  // Cada backfill roda só quando a sua coluna é criada (ALTER ok) — nas
+  // próximas subidas o ALTER falha e nada é somado de novo. O histórico
+  // vem das tabelas que já registravam cada abate/onda (rpg_rewards e
+  // rpg_waves: a melhor onda da aventura é o total de ondas vencidas nela).
+  try {
+    await db.exec("ALTER TABLE progress ADD COLUMN rpg_battles INTEGER NOT NULL DEFAULT 0");
+    await db.exec(
+      "UPDATE progress SET rpg_battles = COALESCE((SELECT COUNT(*) FROM rpg_rewards WHERE rpg_rewards.user_id = progress.user_id), 0)",
+    );
+  } catch {
+    // coluna já existe
+  }
+  try {
+    await db.exec("ALTER TABLE progress ADD COLUMN rpg_wave_battles INTEGER NOT NULL DEFAULT 0");
+    await db.exec(
+      "UPDATE progress SET rpg_wave_battles = COALESCE((SELECT SUM(best_wave) FROM rpg_waves WHERE rpg_waves.user_id = progress.user_id), 0)",
+    );
+  } catch {
+    // coluna já existe
+  }
   try {
     await db.exec("ALTER TABLE rpg_adventures ADD COLUMN world_id TEXT NOT NULL DEFAULT 'caverna'");
   } catch {

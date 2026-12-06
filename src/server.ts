@@ -302,22 +302,46 @@ async function getProgress(userId: number, d: AsyncDb = db) {
     armorLevel: Number(p.armor_level),
     heroLevel: Number(p.hero_level),
     heroXp: Number(p.hero_xp),
+    // Batalhas de RPG/ondas já jogadas (monstros derrotados e ondas vencidas),
+    // contadas no ato — inclusive as de aventuras abandonadas no meio.
+    rpgBattles: Number(p.rpg_battles ?? 0),
+    rpgWaveBattles: Number(p.rpg_wave_battles ?? 0),
   };
 }
 
 type Progress = Awaited<ReturnType<typeof getProgress>>;
+
+/** Limpa teclas com erro vindas do cliente: chave curta, contagem inteira e limitada. */
+function sanitizeErrorKeys(input: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!input || typeof input !== "object") return out;
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof k !== "string" || k.length < 1 || k.length > 2) continue;
+    const n = Math.max(0, Math.min(10000, Math.round(Number(v) || 0)));
+    if (n > 0) out[k] = (out[k] || 0) + n;
+    if (Object.keys(out).length >= 50) break;
+  }
+  return out;
+}
+
+/** Soma teclas com erro ao perfil do progresso (sem zerar o que já existe). */
+function mergeErrorKeys(p: Progress, keys: Record<string, number>) {
+  for (const [k, v] of Object.entries(keys)) p.errorKeys[k] = (p.errorKeys[k] || 0) + v;
+}
 
 async function saveProgress(userId: number, p: Progress, d: AsyncDb = db) {
   await d.run(
     `UPDATE progress SET xp=?, level=?, matches=?, streak_days=?, last_play_date=?,
      best_ppm=?, total_correct=?, total_errors=?, error_keys=?, achievements=?,
      gold=?, potions=?, big_potions=?, weapon_level=?, armor_level=?, hero_level=?, hero_xp=?,
+     rpg_battles=?, rpg_wave_battles=?,
      updated_at=? WHERE user_id=?`,
     [
       p.xp, p.level, p.matches, p.streakDays, p.lastPlayDate, p.bestPpm,
       p.totalCorrect, p.totalErrors, JSON.stringify(p.errorKeys),
       JSON.stringify(p.achievements), p.gold, p.potions, p.bigPotions, p.weaponLevel,
-      p.armorLevel, p.heroLevel, p.heroXp, new Date().toISOString(), userId,
+      p.armorLevel, p.heroLevel, p.heroXp, p.rpgBattles, p.rpgWaveBattles,
+      new Date().toISOString(), userId,
     ],
   );
 }
@@ -366,9 +390,10 @@ async function applyResult(
   p.bestPpm = Math.max(p.bestPpm, r.ppm);
   p.totalCorrect += r.correct ?? 0;
   p.totalErrors += r.errors ?? 0;
-  if (r.errorKeys) {
-    for (const [k, v] of Object.entries(r.errorKeys)) p.errorKeys[k] = (p.errorKeys[k] || 0) + v;
-  }
+  // As teclas com erro chegam já limpas; o fim da partida manda só o que
+  // ainda não foi registrado por abate/onda (o cliente guarda o marcador),
+  // então nada aqui conta duas vezes.
+  mergeErrorKeys(p, sanitizeErrorKeys(r.errorKeys));
 
   const have = new Set(p.achievements);
   const unlock = (id: string) => {
@@ -686,6 +711,21 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
       claimed += 1;
     }
   });
+  // Batalhas de RPG/ondas do convidado e as teclas com erro das batalhas
+  // sem resultado (aventura abandonada, ondas no meio): entram uma só vez.
+  // Os resultados transferidos acima já trazem as teclas das partidas
+  // concluídas, então aqui só entra o resto (errorKeys), que o cliente
+  // calcula como o que está no perfil local menos o que está nos resultados.
+  const claimKeys = sanitizeErrorKeys(req.body?.errorKeys);
+  const claimRpgBattles = Math.max(0, Math.min(9999, Math.round(Number(req.body?.rpgBattles) || 0)));
+  const claimWaveBattles = Math.max(0, Math.min(9999, Math.round(Number(req.body?.rpgWaveBattles) || 0)));
+  if (Object.keys(claimKeys).length || claimRpgBattles || claimWaveBattles) {
+    const p = await getProgress(userId);
+    mergeErrorKeys(p, claimKeys);
+    p.rpgBattles += claimRpgBattles;
+    p.rpgWaveBattles += claimWaveBattles;
+    await saveProgress(userId, p);
+  }
   // O diário foi feito como convidado mas a partida não veio nos resultados:
   // marca como feito na conta sem premiar de novo.
   const dailyDone = String(req.body?.dailyDone || "");
@@ -867,6 +907,8 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
   const minLife = typeof b.minLife === "number" ? Math.max(0, Math.min(1, b.minLife)) : null;
   const accuracy = typeof b.accuracy === "number" ? Math.max(0, Math.min(100, b.accuracy)) : null;
   const flawless = b.flawless === true;
+  // Teclas com erro desta batalha (só o que o cliente ainda não registrou).
+  const errorKeys = sanitizeErrorKeys(b.errorKeys);
   if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
     return res.status(400).json({ error: "adventureId inválido." });
   }
@@ -995,6 +1037,13 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
         worldCompleted = true;
       }
       const p = await getProgress(userId, tx);
+      // A batalha e as teclas com erro dela entram no progresso junto com a
+      // recompensa, dentro da mesma transação. Um 409 (repetição do mesmo
+      // abate) nunca chega aqui — o crédito já foi recusado antes — então
+      // nem a batalha nem as teclas contam duas vezes. O teto diário de
+      // ouro (429) também recusa antes: nessa batalha nada é registrado.
+      p.rpgBattles += 1;
+      mergeErrorKeys(p, errorKeys);
       p.gold += gold;
       p.heroXp += xp;
       while (p.heroXp >= p.heroLevel * 100) {
@@ -1043,6 +1092,8 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
   const b = req.body ?? {};
   const adventureId = typeof b.adventureId === "string" ? b.adventureId : "";
   const wave = Math.round(Number(b.wave) || 0);
+  // Teclas com erro desta onda (só o que o cliente ainda não registrou).
+  const errorKeys = sanitizeErrorKeys(b.errorKeys);
   if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
     return res.status(400).json({ error: "adventureId inválido." });
   }
@@ -1054,7 +1105,12 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
       "SELECT best_wave FROM rpg_waves WHERE user_id = ? AND adventure_id = ?",
       [userId, adventureId],
     );
-    const adventureBest = Math.max(wave, Number(row?.best_wave ?? 0));
+    const prevBest = Number(row?.best_wave ?? 0);
+    const adventureBest = Math.max(wave, prevBest);
+    // Ondas vencidas de verdade desde o último registro: é o que conta no
+    // progresso. Repetir a mesma onda (reenvio) dá zero — nem a batalha
+    // nem as teclas contam duas vezes.
+    const newWaves = adventureBest - prevBest;
     if (row) {
       await tx.run(
         "UPDATE rpg_waves SET best_wave = ? WHERE user_id = ? AND adventure_id = ?",
@@ -1072,13 +1128,17 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
     );
     const bestWave = Number(best?.best ?? 0);
     const news: string[] = [];
-    if (bestWave >= 10) {
+    if (newWaves > 0 || bestWave >= 10) {
       const p = await getProgress(userId, tx);
-      if (!p.achievements.includes("wave_10")) {
+      if (newWaves > 0) {
+        p.rpgWaveBattles += newWaves;
+        mergeErrorKeys(p, errorKeys);
+      }
+      if (bestWave >= 10 && !p.achievements.includes("wave_10")) {
         p.achievements.push("wave_10");
-        await saveProgress(userId, p, tx);
         news.push("wave_10");
       }
+      await saveProgress(userId, p, tx);
     }
     return {
       bestWave,

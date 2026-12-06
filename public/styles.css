@@ -225,7 +225,7 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .btn {
   background: var(--accent); color: var(--on-accent, #0b1c26); border: none;
   padding: 12px 20px; border-radius: 14px; font-family: var(--font-display); font-weight: 600; font-size: 1.05rem;
-  transition: transform .15s ease, box-shadow .2s ease, filter .2s ease, background-color .2s ease;
+  transition: transform .15s ease, box-shadow .2s ease, filter .2s ease, background-color .2s ease, opacity .4s ease;
   min-height: 48px; line-height: 1.25; text-align: center;
   box-shadow: 0 3px 0 rgba(0,0,0,.3), 0 2px 10px rgba(0,0,0,.25);
 }
@@ -249,10 +249,10 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .mode-top { display: flex; align-items: center; gap: 8px; }
 .mode-icon {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 48px; height: 48px; font-size: 1.5rem; flex: 0 0 auto;
+  width: 64px; height: 64px; font-size: 2rem; flex: 0 0 auto;
   background: color-mix(in srgb, var(--accent) 18%, var(--surface2));
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-  border-radius: 14px; box-shadow: var(--shadow-key);
+  border-radius: 16px; box-shadow: var(--shadow-key);
 }
 .mode-level {
   font-family: var(--font-display); font-weight: 600; font-size: .8rem;
@@ -262,7 +262,8 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .mode-card h3 { margin: 12px 0 2px; }
 .mode-meta { color: var(--accent); font-size: var(--fs-small); font-weight: 800; letter-spacing: .02em; margin: 2px 0 0; }
 .mode-stars { color: var(--gold); font-size: 1.05rem; letter-spacing: 3px; line-height: 1.4; margin: 6px 0 0; }
-.mode-card p:not(.mode-meta):not(.mode-stars) { color: var(--muted); font-size: .92rem; line-height: 1.55; margin: 6px 0 12px; min-height: 2.9em; }
+/* Objetivo do modo em uma linha: o cartão inteiro se lê num relance. */
+.mode-goal { color: var(--muted); font-size: .95rem; line-height: 1.5; margin: 6px 0 12px; }
 .mode-card .btn { margin-top: auto; }
 
 /* Estatísticas como peças de recompensa do jogo. */
@@ -445,7 +446,10 @@ select.text { appearance: none; -webkit-appearance: none; padding-right: 34px; }
 #home-records .stat b { font-size: 1.3rem; }
 #hero-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 1rem; line-height: 1.5; }
 #hero-summary b { color: var(--accent); }
-#rpg-shop-inline .shop-item:last-child { border-bottom: none; }
+/* Modal da loja: um pouco mais largo que os outros, para caber item + botão. */
+#shop-modal .modal { max-width: 560px; }
+/* Seções recolhíveis (ex.: teclado nas Configurações): o resumo é o botão. */
+details.card summary { cursor: pointer; }
 #rpg-intro-modal .modal { max-width: 480px; }
 #auth-display { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .95rem; line-height: 1.5; }
 
@@ -475,7 +479,7 @@ body.hardcore-error main { animation: shake .3s; }
   .card { padding: 16px 14px; }
   /* Uma coluna: nada de grade apertada no celular. */
   .grid { grid-template-columns: 1fr; }
-  .mode-card p:not(.mode-meta):not(.mode-stars) { min-height: 0; }
+  .mode-card .mode-goal { min-height: 0; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .stat b { font-size: 1.35rem; }
   .phrase { padding: 18px 14px; min-height: 6.5em; }
@@ -525,7 +529,21 @@ body.hardcore-error main { animation: shake .3s; }
   background: var(--surface2); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 16px 12px;
 }
-.rpg-monster-side { align-items: center; }
+.rpg-monster-side { align-items: center; position: relative; }
+/* Número de dano flutuante a cada acerto, sobre o monstro. */
+.dmg-float {
+  position: absolute; left: 50%; top: 6px; z-index: 5;
+  font-weight: 900; font-size: 1.35rem; color: #fff;
+  text-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 12px rgba(0,0,0,.35);
+  pointer-events: none; white-space: nowrap;
+  animation: dmg-float .9s ease-out forwards;
+}
+.dmg-float.crit { font-size: 1.8rem; color: var(--gold); }
+@keyframes dmg-float {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.7); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -52px) scale(1); }
+}
 .rpg-medallion {
   display: flex; align-items: center; justify-content: center;
   width: 110px; height: 110px; font-size: 4rem;
@@ -585,15 +603,19 @@ body.hardcore-error main { animation: shake .3s; }
 }
 .rpg-monster-model .mm { width: 104px; height: 104px; }
 .rpg-monster-model.boss { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow-key); }
-/* Balanço parado (idle) do monstro. */
-.rpg-monster-model.idle { animation: monster-bob 2.4s ease-in-out infinite; }
-@keyframes monster-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-/* Reação ao dano: pisca e treme. */
+/* Balanço parado (idle) do monstro: fica no desenho interno (.mm), para
+   não brigar com as reações do contêiner (hit/lunge/defeated), que usam a
+   mesma propriedade `animation` — antes, a classe .hit ganhava a cascata
+   e o balanço nunca voltava. */
+.rpg-monster-model .mm { animation: monster-bob 2.4s ease-in-out infinite; }
+@keyframes monster-bob { 0%, 100% { transform: translateY(0) scale(1) rotate(0deg); } 50% { transform: translateY(-9px) scale(1.04) rotate(-1.5deg); } }
+.rpg-monster-model .mm-emoji { display: flex; align-items: center; justify-content: center; font-size: 4rem; }
+/* Reação ao dano: pisca e treme (no contêiner; o balanço do .mm continua). */
 .rpg-monster-model.hit { animation: monster-hit .32s ease; }
 @keyframes monster-hit {
   0% { transform: translateX(0); filter: none; }
-  25% { transform: translateX(-8px); filter: brightness(1.9) saturate(3); }
-  60% { transform: translateX(6px); filter: brightness(1.4); }
+  25% { transform: translateX(-10px); filter: brightness(1.9) saturate(3); }
+  60% { transform: translateX(8px); filter: brightness(1.4); }
   100% { transform: translateX(0); filter: none; }
 }
 /* Investida do contra-ataque. */
@@ -603,8 +625,9 @@ body.hardcore-error main { animation: shake .3s; }
   40% { transform: translateX(26px) scale(1.07); }
   100% { transform: translateX(0) scale(1); }
 }
-/* Derrota: cai e some. */
+/* Derrota: cai e some — e o balanço interno para junto. */
 .rpg-monster-model.defeated { animation: monster-defeat .65s ease forwards; }
+.rpg-monster-model.defeated .mm { animation: none; }
 @keyframes monster-defeat {
   0% { transform: translateY(0) rotate(0deg); opacity: 1; }
   100% { transform: translateY(16px) rotate(14deg); opacity: 0; }
@@ -638,6 +661,58 @@ body.hardcore-error main { animation: shake .3s; }
 .skill-btn:disabled { cursor: not-allowed; }
 .skill-cd { color: var(--accent); font-size: .82rem; }
 
+/* ---------- modo foco ao digitar ---------- */
+/* Enquanto o jogador digita (body.focus-typing), o resto da interface
+   esmaece com transição suave e só a área de digitação fica nítida. Na
+   batalha, o cartão do inimigo também fica nítido; o resto da arena
+   (cartão do herói, habilidades, combo, marcadores, fala do chefe)
+   esmaece junto. A frase e a área de queda nunca esmaecem. */
+header, #tabbar, #hud, #view-play .row, #play-hint, #type-hint, #hardcore-seal,
+.rpg-hero-card, .rpg-skills, .combo-bar-wrap, .rpg-markers, .rpg-boss-line,
+#rpg-skill-status, #rpg-damage-info {
+  transition: opacity .4s ease;
+}
+body.focus-typing header,
+body.focus-typing #tabbar,
+body.focus-typing #hud,
+body.focus-typing #view-play .row,
+body.focus-typing #view-play .btn,
+body.focus-typing #play-hint,
+body.focus-typing #type-hint,
+body.focus-typing #hardcore-seal,
+body.focus-typing .rpg-hero-card,
+body.focus-typing .rpg-skills,
+body.focus-typing .combo-bar-wrap,
+body.focus-typing .rpg-markers,
+body.focus-typing .rpg-boss-line,
+body.focus-typing #rpg-skill-status,
+body.focus-typing #rpg-damage-info { opacity: .22; }
+body.focus-typing #phrase,
+body.focus-typing #fall-area { opacity: 1; }
+/* Movimento reduzido: sem esmaecimento — a interface fica inteira. */
+@media (prefers-reduced-motion: reduce) {
+  header, #tabbar, #hud, #view-play .row, #view-play .btn, #play-hint,
+  #type-hint, #hardcore-seal, .rpg-hero-card, .rpg-skills, .combo-bar-wrap,
+  .rpg-markers, .rpg-boss-line, #rpg-skill-status, #rpg-damage-info {
+    transition: none;
+  }
+  body.focus-typing header,
+  body.focus-typing #tabbar,
+  body.focus-typing #hud,
+  body.focus-typing #view-play .row,
+  body.focus-typing #view-play .btn,
+  body.focus-typing #play-hint,
+  body.focus-typing #type-hint,
+  body.focus-typing #hardcore-seal,
+  body.focus-typing .rpg-hero-card,
+  body.focus-typing .rpg-skills,
+  body.focus-typing .combo-bar-wrap,
+  body.focus-typing .rpg-markers,
+  body.focus-typing .rpg-boss-line,
+  body.focus-typing #rpg-skill-status,
+  body.focus-typing #rpg-damage-info { opacity: 1; }
+}
+
 /* ---------- RPG 2.0: mapa / tabuleiro ---------- */
 .world-card { border-top: 6px solid var(--world-color, var(--accent)); }
 .world-card.locked { opacity: .75; }
@@ -647,10 +722,6 @@ body.hardcore-error main { animation: shake .3s; }
 .world-enemies li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
 .world-enemies li:last-child { border-bottom: none; }
 .world-enemies .boss-li { font-weight: 800; color: var(--gold-soft); }
-.destiny-card { border: 2px solid var(--accent); }
-.destiny-path { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; }
-.destiny-path.heroi { color: var(--gold); }
-.destiny-path.sobrevivente { color: var(--accent2); }
 .rpg-map-path { position: relative; margin: 8px auto 4px; max-width: 520px; padding-left: 8px; }
 .map-node {
   position: relative; display: flex; gap: 12px; align-items: center; text-align: left;
@@ -718,11 +789,14 @@ body.hardcore-error main { animation: shake .3s; }
 .inv-item:last-child { border-bottom: none; }
 .equipped-tag { font-size: .78rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--good) 20%, var(--surface)); color: var(--good); }
 
-/* Movimento reduzido: monstros, mapa e banners ficam parados. */
+/* Movimento reduzido: monstros, mapa e banners ficam parados. O número de
+   dano continua aparecendo como texto parado (sem subir nem sumir sozinho
+   na animação — o JS o remove depois de ~1s). */
 @media (prefers-reduced-motion: reduce) {
-  .rpg-monster-model.idle, .rpg-monster-model.hit, .rpg-monster-model.lunge, .rpg-monster-model.defeated,
+  .rpg-monster-model .mm, .rpg-monster-model.hit, .rpg-monster-model.lunge, .rpg-monster-model.defeated,
   .fury-badge, .map-node.current, .levelup-banner { animation: none; }
   .rpg-monster-model.defeated { opacity: 0; }
+  .dmg-float { animation: none; }
 }
 @media (max-width: 600px) {
   .rpg-monster-model { width: 100px; height: 100px; }
