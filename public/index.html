@@ -59,7 +59,7 @@
     </div>
 
     <h2>Escolha um modo</h2>
-    <div class="grid" id="mode-grid"></div>
+    <div id="mode-grid" class="mode-menu"></div>
 
     <div class="card" id="home-shop-card">
       <h2 style="margin-top:0">🛒 Loja do herói</h2>
@@ -105,6 +105,12 @@
       <p class="countdown-hint">Prepare-se… o tempo só começa depois da contagem.</p>
     </div>
     <div id="rpg-panel"></div>
+    <!-- Bloco do herói (cartão do herói, combo, habilidades e selos): nas
+         batalhas ele fica DEPOIS da frase — a ordem na tela é cartão do
+         inimigo → frase → herói/habilidades. A frase é movida para entre
+         os dois painéis por movePhraseBelowArena() e nunca entra DENTRO
+         de um painel, porque a tela de recompensa reescreve o painel. -->
+    <div id="rpg-hero-panel"></div>
     <div class="fall-area" id="fall-area" style="display:none">
       <div class="fall-buffer" id="fall-buffer" hidden><span id="fall-buffer-text"></span><span class="fall-caret" aria-hidden="true"></span></div>
     </div>
@@ -246,7 +252,7 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Aventura RPG</h2>
-      <p><b>Como funciona:</b> a Aventura RPG tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo do Dragão — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — pelo botão na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Completar uma frase dá um golpe bônus no monstro.</p>
+      <p><b>Como funciona:</b> a Aventura RPG tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo Sombrio — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — pelo botão na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Completar uma frase dá um golpe bônus no monstro.</p>
       <p><b>Habilidades:</b> ao subir de nível, o herói aprende habilidades para usar na batalha — Golpe Duplo (Nv 2), Escudo (Nv 3) e Cura Rápida (Nv 4) — cada uma com seu tempo de espera. <b>Fúria:</b> quando a vida cai abaixo de 25%, o herói entra em Fúria e cada letra causa 50% a mais de dano até se curar. <b>Poções:</b> a Poção recupera 30 de vida (30 de ouro) e a Poção Grande, 60 (55 de ouro).</p>
       <p><b>Ondas Infinitas:</b> um modo sem fim no mapa da aventura: vença onda após onda de monstros cada vez mais fortes. Sua melhor onda fica registrada no Progresso.</p>
     </div>

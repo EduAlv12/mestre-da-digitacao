@@ -8,15 +8,15 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const MOBILE_AVG_PPM = 38;
 
 const MODES = [
-  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", icon: "⌨️", stars: 1, goal: "Digite uma frase completa com calma.", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
-  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", icon: "⏱️", stars: 2, goal: "Digite o máximo de frases em 60 segundos.", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
-  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, goal: "Aqueça os dedos em 30 segundos.", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
-  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, goal: "Digite cada palavra antes que ela caia.", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
-  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, goal: "Um texto por dia, valendo de 30 a 60 XP.", desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
-  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 mundos · 12 monstros", icon: "⚔️", stars: 3, goal: "Derrote monstros digitando: cada letra é um ataque.", desc: "Três mundos no mapa da aventura: cada letra certa ataca, cada erro sofre contra-ataque." },
-  { id: "ondas", name: "Ondas Infinitas", diff: "Difícil", info: "Sem fim · cada onda mais forte", icon: "🌊", stars: 3, goal: "Monstros sem fim, cada onda mais forte.", desc: "Monstros sem fim, um atrás do outro, cada onda mais forte. Quanto tempo você aguenta?", hiddenFromHome: true },
-  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, goal: "Pratique as letras que você mais erra.", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
-  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, goal: "Códigos, valores e datas com segurança.", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
+  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", icon: "⌨️", stars: 1, group: "treino", goal: "Digite uma frase completa com calma.", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
+  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", icon: "⏱️", stars: 2, group: "rapido", goal: "Digite o máximo de frases em 60 segundos.", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
+  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, group: "rapido", goal: "Aqueça os dedos em 30 segundos.", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
+  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, group: "rapido", goal: "Digite cada palavra antes que ela caia.", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
+  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, group: "aventura", goal: "Um texto por dia, valendo de 30 a 60 XP.", desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
+  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 mundos · 12 monstros", icon: "⚔️", stars: 3, group: "aventura", goal: "Derrote monstros digitando: cada letra é um ataque.", desc: "Três mundos no mapa da aventura: cada letra certa ataca, cada erro sofre contra-ataque." },
+  { id: "ondas", name: "Ondas Infinitas", diff: "Difícil", info: "Sem fim · cada onda mais forte", icon: "🌊", stars: 3, group: "aventura", goal: "Monstros sem fim, cada onda mais forte.", desc: "Monstros sem fim, um atrás do outro, cada onda mais forte. Quanto tempo você aguenta?", hiddenFromHome: true },
+  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, group: "treino", goal: "Pratique as letras que você mais erra.", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
+  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, group: "treino", goal: "Códigos, valores e datas com segurança.", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
 ];
 
 const THEMES = [
@@ -557,28 +557,76 @@ $("#more-close").addEventListener("click", () => $("#more-sheet").classList.remo
 $("#more-sheet").addEventListener("click", (e) => { if (e.target === $("#more-sheet")) $("#more-sheet").classList.remove("show"); });
 
 // ---------- início ----------
-// Cartões de modo escaneáveis: ícone grande, nome, objetivo em uma linha,
-// estrelas de dificuldade e duração/meta — sem parede de texto. Modos com
-// hiddenFromHome (Ondas Infinitas) não aparece aqui: as ondas vivem só
-// no mapa da Aventura RPG. A Partida Rápida aparece no grid e também tem o
-// botão grande no topo da tela inicial. Os ids continuam em MODES e o
-// comportamento de início de cada modo não muda.
+// Menu dinâmico da Início: um modo em destaque (Partida Rápida, o
+// recomendado para começar) num cartão-herói grande no topo, e os demais
+// modos agrupados por categoria (Rápido, Treino, Aventura) em trilhos com
+// rolagem por encaixe no celular e grade rica no desktop. Modos com
+// hiddenFromHome (Ondas Infinitas) não aparecem aqui: as ondas vivem só
+// no mapa da Aventura RPG. Os rótulos continuam "Modo 1"–"Modo 8" (o
+// número é a posição do modo entre os visíveis) e o comportamento de
+// início de cada modo não muda: o botão inicia o modo, e tocar no cartão
+// (fora do botão) faz o mesmo.
+const FEATURED_MODE_ID = "rapida";
+const MODE_GROUPS = [
+  { id: "rapido", icon: "⚡", title: "Rápido", sub: "Partidas curtas para aquecer e acelerar" },
+  { id: "treino", icon: "🎯", title: "Treino", sub: "Pratique com calma e melhore sua precisão" },
+  { id: "aventura", icon: "🗺️", title: "Aventura", sub: "Desafios diários e batalhas da jornada" },
+];
+function startMode(m) {
+  if (m.id === "diario" && isDailyDone()) return;
+  if (m.id === "rpg") showView("rpg-map"); else startGame(m.id);
+}
+function modeTileHtml(m, n) {
+  return `<div class="mode-top"><span class="mode-icon" aria-hidden="true">${m.icon}</span><span class="mode-level">Modo ${n}</span><span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span></div><h3>${m.name}</h3><p class="mode-goal">${m.goal || m.desc}</p><p class="mode-stars" aria-label="Dificuldade ${m.stars} de 3">${"★".repeat(m.stars)}${"☆".repeat(3 - m.stars)}</p><p class="mode-meta">${m.info}</p>`;
+}
 function renderModeGrid() {
   const grid = $("#mode-grid");
   grid.innerHTML = "";
   const visible = MODES.filter((m) => !m.hiddenFromHome);
-  for (let i = 0; i < visible.length; i++) {
-    const m = visible[i];
-    const div = document.createElement("div");
-    div.className = "card mode-card";
-    div.innerHTML = `<div class="mode-top"><span class="mode-icon" aria-hidden="true">${m.icon}</span><span class="mode-level">Modo ${i + 1}</span><span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span></div><h3>${m.name}</h3><p class="mode-goal">${m.goal || m.desc}</p><p class="mode-stars" aria-label="Dificuldade ${m.stars} de 3">${"★".repeat(m.stars)}${"☆".repeat(3 - m.stars)}</p><p class="mode-meta">${m.info}</p>`;
+  const numOf = (m) => visible.indexOf(m) + 1;
+  // Cartão-herói do modo recomendado: grande e diferente dos demais.
+  const featured = visible.find((m) => m.id === FEATURED_MODE_ID);
+  if (featured) {
+    const hero = document.createElement("div");
+    hero.className = "card mode-hero";
+    hero.style.setProperty("--d", "0ms");
+    hero.innerHTML = `<span class="mode-hero-eyebrow">✨ Recomendado para começar</span><div class="mode-hero-body"><span class="mode-hero-icon" aria-hidden="true">${featured.icon}</span><div class="mode-hero-text"><span class="mode-level">Modo ${numOf(featured)}</span><h3>${featured.name}</h3><p class="mode-goal">${featured.goal || featured.desc}</p><p class="mode-stars" aria-label="Dificuldade ${featured.stars} de 3">${"★".repeat(featured.stars)}${"☆".repeat(3 - featured.stars)}</p><p class="mode-meta">${featured.info}</p></div></div>`;
     const btn = document.createElement("button");
-    btn.className = "btn small";
-    btn.textContent = "▶ Jogar";
-    if (m.id === "diario" && isDailyDone()) { btn.disabled = true; btn.textContent = "Concluído hoje"; }
-    btn.addEventListener("click", () => { if (m.id === "rpg") showView("rpg-map"); else startGame(m.id); });
-    div.appendChild(btn);
-    grid.appendChild(div);
+    btn.className = "btn";
+    btn.textContent = "▶ Jogar agora";
+    btn.addEventListener("click", () => startMode(featured));
+    hero.appendChild(btn);
+    hero.addEventListener("click", (e) => { if (!e.target.closest("button")) startMode(featured); });
+    grid.appendChild(hero);
+  }
+  // Grupos por categoria, cada um com seu trilho de cartões. O modo em
+  // destaque não se repete no trilho: são 8 cartões ao todo (1 herói + 7).
+  let delay = 80;
+  for (const g of MODE_GROUPS) {
+    const modes = visible.filter((m) => m.group === g.id && m.id !== FEATURED_MODE_ID);
+    if (!modes.length) continue;
+    const section = document.createElement("section");
+    section.className = "mode-group";
+    section.innerHTML = `<div class="mode-group-head"><span class="mode-group-icon" aria-hidden="true">${g.icon}</span><div><h3>${g.title}</h3><p class="muted small">${g.sub}</p></div></div>`;
+    const rail = document.createElement("div");
+    rail.className = "mode-rail";
+    for (const m of modes) {
+      const div = document.createElement("div");
+      div.className = "card mode-card mode-tile";
+      div.style.setProperty("--d", delay + "ms");
+      delay += 70;
+      div.innerHTML = modeTileHtml(m, numOf(m));
+      const btn = document.createElement("button");
+      btn.className = "btn small";
+      btn.textContent = "▶ Jogar";
+      if (m.id === "diario" && isDailyDone()) { btn.disabled = true; btn.textContent = "Concluído hoje"; }
+      btn.addEventListener("click", () => startMode(m));
+      div.appendChild(btn);
+      div.addEventListener("click", (e) => { if (!e.target.closest("button")) startMode(m); });
+      rail.appendChild(div);
+    }
+    section.appendChild(rail);
+    grid.appendChild(section);
   }
 }
 
@@ -697,14 +745,23 @@ async function ensureHeroItems() {
 // recompensa. O objeto real (nome, vida, recompensa, final) continua
 // intacto no código e no que vai para o servidor.
 function isFinalBossMonster(worldId, m) { return worldId === "castelo" && !!m && !!m.boss; }
-function displayMonsterName(worldId, m) { return isFinalBossMonster(worldId, m) ? "Chefe Final" : m.name; }
+// Nome neutro dos chefes na tela: o nome real (m.name) é o contrato com
+// o servidor (/api/rpg/reward valida o nome enviado) e nunca muda — só a
+// exibição usa o título neutro, para nenhum chefe revelar quem é antes
+// (nem durante) a luta. O chefe final continua só "Chefe Final".
+const BOSS_DISPLAY_NAMES = { "rei-rato": "Guardião da Caverna", "ent": "Guardião da Floresta" };
+function displayMonsterName(worldId, m) {
+  if (isFinalBossMonster(worldId, m)) return "Chefe Final";
+  if (m && m.boss && BOSS_DISPLAY_NAMES[m.id]) return BOSS_DISPLAY_NAMES[m.id];
+  return m.name;
+}
 function worldCardEnemyHtml(worldId, e) {
   if (isFinalBossMonster(worldId, e)) return `<li class="boss-li"><span>👑 Chefe Final</span><span class="muted">o último guardião</span></li>`;
-  return `<li class="${e.boss ? "boss-li" : ""}"><span>${e.boss ? "👑 " : ""}${e.name}</span><span class="muted">${e.hp} de vida</span></li>`;
+  return `<li class="${e.boss ? "boss-li" : ""}"><span>${e.boss ? "👑 " : ""}${displayMonsterName(worldId, e)}</span><span class="muted">${e.hp} de vida</span></li>`;
 }
 function mapNodeEnemyDisplay(worldId, e) {
   if (isFinalBossMonster(worldId, e)) return { name: "👑 Chefe Final", meta: "O último guardião do castelo" };
-  return { name: (e.boss ? "👑 " : "") + e.name, meta: `${e.hp} de vida · contra-ataque ${e.damage} por erro${e.boss ? " · CHEFE" : ""}` };
+  return { name: (e.boss ? "👑 " : "") + displayMonsterName(worldId, e), meta: `${e.hp} de vida · contra-ataque ${e.damage} por erro${e.boss ? " · CHEFE" : ""}` };
 }
 function renderRpgMap() {
   // Sem cartão de destino: o jogador nunca vê "seu caminho", batalhas
@@ -760,7 +817,7 @@ function renderRpgMap() {
       btn.className = "map-node" + (done ? " done" : "") + (current ? " current" : "") + (locked ? " locked" : "");
       btn.disabled = !current;
       btn.innerHTML = `
-        ${current ? `<span class="hero-token" title="Você está aqui" aria-label="Você está aqui">🧑</span>` : ""}
+        ${current ? `<span class="hero-token" title="Você está aqui" aria-label="Você está aqui">🧑 Você está aqui</span>` : ""}
         <span class="node-ico" aria-hidden="true">${done ? "💀" : e.emoji}</span>
         <span class="node-info"><span class="node-name">${shown.name}</span><br><span class="node-meta">${shown.meta}</span></span>
         <span class="node-tag">${done ? "✓ Derrotado" : current ? "⚔️ Lutar" : locked ? "🔒" : ""}</span>`;
@@ -778,12 +835,36 @@ function renderRpgMap() {
       replay.className = "btn ghost";
       replay.style.width = "100%";
       replay.textContent = "↻ Rejogar este mundo";
-      replay.addEventListener("click", () => {
+      replay.addEventListener("click", async () => {
+        const worldId = state.mapWorld;
+        // Rejogar zera o mundo INTEIRO: o botão antigo só zerava
+        // `progress`, mas deixava `completed = true` — e o mapa só mostra
+        // um nó como atual quando `!completed`, então todos os monstros
+        // continuavam desativados e o mundo seguia "✓ Concluído". Com
+        // conta, a conclusão também precisa ser apagada no servidor
+        // (tabela rpg_worlds), senão o próximo /api/progress a traria
+        // de volta; sem conta, basta apagar no estado local do convidado.
+        if (replay.disabled) return;
+        replay.disabled = true;
+        try {
+          if (state.user) await api("/api/rpg/replay-world", "POST", { worldId });
+        } catch (e) {
+          replay.disabled = false;
+          alert(e.message || "Não foi possível rejogar este mundo agora. Tente novamente.");
+          return;
+        }
         state.rpgRun = null;
         if (!state.rpgWorlds) state.rpgWorlds = loadGuestWorlds();
-        state.rpgWorlds[state.mapWorld].progress = 0;
+        if (!state.rpgWorlds[worldId]) state.rpgWorlds[worldId] = { unlocked: true, completed: false, progress: 0 };
+        state.rpgWorlds[worldId].completed = false;
+        state.rpgWorlds[worldId].progress = 0;
+        if (state.progress && state.progress.rpgWorlds && state.progress.rpgWorlds[worldId]) {
+          state.progress.rpgWorlds[worldId].completed = false;
+        }
         if (!state.user) saveGuestWorlds(state.rpgWorlds);
-        renderRpgMap();
+        // Começa a primeira batalha do mundo (com a tela de Iniciar e a
+        // contagem, como ao tocar no nó do monstro).
+        startGame("rpg", { worldId, monsterIdx: 0 });
       });
       path.appendChild(replay);
     }
@@ -1076,6 +1157,7 @@ const game = {
   startTime: 0, elapsed: 0,
   timerId: null, rafId: null,
   phrasesDone: 0, phraseHadError: false,
+  inputLocked: false, // trava de entrada: true durante a transição de onda — nenhuma tecla vale até a próxima onda estar ativa
   rpg: null, falling: null, duration: 0,
   composing: false, // composição de acento em andamento (tecla morta)
   hasTyped: false, // já digitou algo nesta partida (some a dica "toque aqui")
@@ -1086,16 +1168,23 @@ const phraseEl = $("#phrase");
 const warnEl = $("#warn");
 
 // ---------- frase colada na arena (batalhas RPG/ondas) ----------
-// Na batalha, a frase (o campo de digitação) fica IMEDIATAMENTE abaixo do
-// painel da arena — o cartão do inimigo (nome e barra de vida) em cima e a
-// frase logo embaixo — para o jogador acompanhar a luta e digitar sem
-// desviar o olhar. Nos outros modos a frase fica no lugar original. A
-// frase nunca entra DENTRO do painel: a tela de recompensa reescreve o
-// painel e a frase sumiria do documento junto com ele.
+// Na batalha, a ordem na tela é ESTRITA: cartão do inimigo → frase (o
+// campo de digitação) imediatamente abaixo → cartão do herói, habilidades
+// e selos. Para isso a arena é DOIS painéis irmãos: #rpg-panel (só o
+// inimigo) e #rpg-hero-panel (herói/habilidades), e a frase é movida para
+// ser a irmã imediatamente seguinte do painel do inimigo — o painel do
+// herói fica logo depois dela. A frase nunca entra DENTRO de um painel:
+// a tela de recompensa reescreve #rpg-panel e a frase sumiria junto com
+// ele. Nos outros modos a frase volta ao lugar original e os dois
+// painéis ficam vazios.
 function movePhraseBelowArena() {
   const panel = $("#rpg-panel");
+  const heroPanel = $("#rpg-hero-panel");
   if (!panel || !phraseEl) return;
   if (phraseEl.previousElementSibling !== panel) panel.after(phraseEl);
+  // O bloco do herói é o próximo irmão depois da frase — nunca entre o
+  // inimigo e ela.
+  if (heroPanel && heroPanel.previousElementSibling !== phraseEl) phraseEl.after(heroPanel);
 }
 function restorePhrasePosition() {
   // Lugar original: logo antes do bloco de pré-partida (#prematch), que
@@ -1103,6 +1192,11 @@ function restorePhrasePosition() {
   const anchor = $("#prematch") || input;
   if (!anchor || !phraseEl) return;
   if (phraseEl.nextElementSibling !== anchor) anchor.before(phraseEl);
+  // O bloco do herói volta para logo depois do painel do inimigo (o
+  // lugar dele no HTML); em modos sem batalha os dois painéis ficam vazios.
+  const panel = $("#rpg-panel");
+  const heroPanel = $("#rpg-hero-panel");
+  if (panel && heroPanel && heroPanel.previousElementSibling !== panel) panel.after(heroPanel);
 }
 
 // ---------- modo foco ao digitar ----------
@@ -1303,13 +1397,14 @@ async function startGame(mode, opts) {
     mode, running: false, paused: false, correct: 0, errors: 0, errorKeys: {}, mergedErrorKeys: {},
     startTime: 0, elapsed: 0, phrasesDone: 0, rpg: null, falling: null,
     duration: mode === "tempo" ? 60 : mode === "rapida" ? 30 : mode === "caindo" ? 90 : 0,
-    usedPhrases: new Set(), composing: false, hasTyped: false,
+    usedPhrases: new Set(), composing: false, hasTyped: false, inputLocked: false,
   });
   $("#play-title").textContent = MODES.find((m) => m.id === mode).name;
   $("#fall-area").style.display = mode === "caindo" ? "block" : "none";
   phraseEl.style.display = mode === "caindo" ? "none" : "block";
   input.style.display = "block";
   $("#rpg-panel").innerHTML = "";
+  $("#rpg-hero-panel").innerHTML = "";
   delete $("#rpg-panel").dataset.battleKey;
   $("#play-hint").textContent =
     mode === "caindo" ? "Digite a palavra que está caindo e aperte Espaço para derrubá-la antes que ela chegue ao chão."
@@ -1429,8 +1524,17 @@ function stopGame() {
   clearFocusDim();
   document.body.classList.remove("rpg-battle");
   restorePhrasePosition();
+  // Os dois painéis da arena são limpos juntos ao sair: sem isso a arena
+  // da batalha abandonada ficava escondida atrás da tela seguinte (e o
+  // battleKey velho faria o próximo renderRpgPanel só atualizar números
+  // num painel morto, em vez de recriar a arena).
+  const rp = $("#rpg-panel");
+  if (rp) { rp.innerHTML = ""; delete rp.dataset.battleKey; }
+  const rh = $("#rpg-hero-panel");
+  if (rh) rh.innerHTML = "";
   // Nada da partida pode ficar no campo de captura nem na tela.
   clearCapture();
+  game.inputLocked = false; // trava solta ao abandonar: nunca pode travar a próxima partida
   hideTypeHint();
   const fb = $("#fall-buffer");
   if (fb) fb.hidden = true;
@@ -1438,22 +1542,78 @@ function stopGame() {
 
 // A frase É o campo de digitação: tocar nela (ou na área de queda) abre o
 // teclado do celular e foca a captura invisível. O anel de foco aparece na
-// frase enquanto se digita.
-phraseEl.addEventListener("click", () => input.focus());
+// frase enquanto se digita. A rolagem é chamada aqui também — e não só no
+// `focus` da captura — porque, com a captura já focada, tocar na frase não
+// dispara um novo `focus` e a frase ficaria sem rolar.
+phraseEl.addEventListener("click", () => { input.focus(); scrollTypingIntoView(); });
 phraseEl.addEventListener("focus", () => input.focus());
-$("#fall-area").addEventListener("click", () => input.focus());
+$("#fall-area").addEventListener("click", () => { input.focus(); scrollTypingIntoView(); });
 input.addEventListener("focus", () => {
   phraseEl.classList.add("typing-focus");
   $("#fall-area").classList.add("typing-focus");
+  // Teclado abrindo: rola a frase para cima dele (ver scrollTypingIntoView).
+  scrollTypingIntoView();
 });
 input.addEventListener("blur", () => {
   phraseEl.classList.remove("typing-focus");
   $("#fall-area").classList.remove("typing-focus");
 });
 
+// ---------- rolagem automática ao focar o campo de digitação ----------
+// No celular, abrir o teclado cobre a parte de baixo da tela — sem
+// rolagem, a frase ficaria escondida atrás dele e o jogador teria de
+// rolar com a mão. Ao focar a captura invisível (#type-input), a área
+// visível de digitação (a frase, ou a área de queda no modo Palavras que
+// Caem) é rolada para o meio da parte visível da tela, acima do teclado.
+// O teclado abre DEPOIS do foco e encolhe o visualViewport: o evento
+// `resize` dele refaz a rolagem enquanto a captura estiver focada, então
+// a frase continua visível mesmo quando o teclado termina de abrir. Vale
+// para todos os modos — inclusive batalhas RPG e ondas, onde a frase fica
+// colada abaixo do cartão do inimigo.
+function typingScrollTarget() {
+  return game.mode === "caindo" ? $("#fall-area") : phraseEl;
+}
+function scrollTypingIntoView() {
+  const target = typingScrollTarget();
+  if (!target || target.style.display === "none") return;
+  // `block: "center"` deixa a área de digitação no meio da parte visível
+  // — longe do teclado embaixo e do cabeçalho em cima — e não rola nada
+  // quando ela já está inteira na tela (no computador, por exemplo).
+  try { target.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  catch { target.scrollIntoView(); }
+  // Ajuste fino depois da rolagem: se a parte de baixo da frase ainda
+  // estiver abaixo da área visível (teclado aberto), rola só o restante.
+  requestAnimationFrame(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const r = target.getBoundingClientRect();
+    const visibleBottom = vv.height - 12; // folga de 12px acima do teclado
+    if (r.bottom > visibleBottom) window.scrollBy({ top: r.bottom - visibleBottom, behavior: "smooth" });
+  });
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", () => {
+    // Teclado abrindo/fechando com a captura focada na tela de jogo:
+    // mantém a frase visível acima dele.
+    const view = $("#view-play");
+    if (document.activeElement === input && view && view.classList.contains("active")) scrollTypingIntoView();
+  });
+} else {
+  // Navegador sem visualViewport: a janela encolhe quando o teclado abre.
+  window.addEventListener("resize", () => {
+    const view = $("#view-play");
+    if (document.activeElement === input && view && view.classList.contains("active")) scrollTypingIntoView();
+  });
+}
+
 // Backspace/Delete apagam o último caractere digitado — exceto no Hardcore,
 // onde apagar continua bloqueado por desenho (com o aviso de sempre).
 input.addEventListener("keydown", (e) => {
+  // Trava de transição de onda: durante a troca de onda NADA entra no
+  // campo — com preventDefault a tecla nem chega ao `input`, então o
+  // teclado não tem o que devolver depois. Sem isso, a tecla digitada
+  // enquanto o monstro morria ficava no campo e caía na frase seguinte.
+  if (game.inputLocked) { e.preventDefault(); return; }
   if (!game.running || game.paused) return; // fora da partida (inclusive na contagem) nada aqui vale
   if (e.key === "Backspace" || e.key === "Delete") {
     e.preventDefault();
@@ -1479,6 +1639,7 @@ input.addEventListener("keydown", (e) => {
 // Entrada colada ou em bloco é recusada.
 input.addEventListener("paste", (e) => {
   e.preventDefault();
+  if (game.inputLocked) return;
   showWarn("⚠️ Entrada recusada: texto colado não conta. Digite uma letra por vez.");
 });
 
@@ -1488,18 +1649,24 @@ input.addEventListener("paste", (e) => {
 // caractere nem um erro. O caractere composto só é processado quando a
 // composição termina, como UMA tecla (no compositionend, quando o valor do
 // campo já é o caractere final).
-input.addEventListener("compositionstart", () => { game.composing = true; });
-input.addEventListener("compositionupdate", () => { game.composing = true; });
+input.addEventListener("compositionstart", () => { if (!game.inputLocked) game.composing = true; });
+input.addEventListener("compositionupdate", () => { if (!game.inputLocked) game.composing = true; });
 input.addEventListener("compositionend", () => {
   game.composing = false;
-  handleCaptureInput();
+  handleCaptureInput(); // a trava dentro de handleCaptureInput drena o campo
 });
 input.addEventListener("input", (e) => {
+  // Trava de transição de onda: drena o campo — nunca restaura prevValue,
+  // para nada digitado durante a transição sobreviver até a próxima onda.
+  if (game.inputLocked) { input.value = ""; game.prevValue = ""; return; }
   if (e.isComposing || game.composing) return; // composição em andamento: espera terminar
   handleCaptureInput();
 });
 
 function handleCaptureInput() {
+  // Trava de transição de onda: drena o campo (nunca restaura prevValue —
+  // restaurar é o que deixava letras da onda anterior sobreviverem no campo).
+  if (game.inputLocked) { input.value = ""; game.prevValue = ""; return; }
   // Nada vale fora da partida, pausado, nem enquanto a recompensa da
   // onda/monstro está na tela: o relógio está congelado e uma tecla
   // perdida aqui não pode reiniciá-lo.
@@ -1901,8 +2068,9 @@ function useSkill(skillId) {
 // batalha muda a cada monstro/onda, então a próxima batalha reconstrói.
 function renderRpgPanel() {
   const p = $("#rpg-panel");
+  const hp = $("#rpg-hero-panel");
   const r = game.rpg;
-  if (!r) { p.innerHTML = ""; delete p.dataset.battleKey; return; }
+  if (!r) { p.innerHTML = ""; if (hp) hp.innerHTML = ""; delete p.dataset.battleKey; return; }
   const key = (r.waveMode ? "ondas:" + r.wave : r.worldId + ":" + r.monsterIdx) + ":" + r.adventureId;
   if (p.dataset.battleKey === key) { updateRpgPanel(); return; }
   p.dataset.battleKey = key;
@@ -1926,24 +2094,30 @@ function renderRpgPanel() {
     const locked = heroLevel < s.level;
     return `<button type="button" class="skill-btn${locked ? " locked" : ""}" data-skill="${s.id}" ${locked ? "disabled" : ""} title="${s.desc}">${s.icon} ${s.name}<span class="skill-cd"></span></button>`;
   }).join("");
+  // Arena em DOIS painéis: o cartão do inimigo fica sozinho em #rpg-panel
+  // e o cartão do herói, o combo e as habilidades vão para #rpg-hero-panel
+  // — a frase (o campo de digitação) fica ENTRE os dois, colada abaixo do
+  // inimigo. Antes era um painel só e a frase caía depois de tudo: o
+  // herói e as habilidades ficavam entre o inimigo e a frase.
   p.innerHTML = `
-    <div class="rpg-arena card">
+    <div class="rpg-arena card rpg-enemy-card">
       ${markers}
       ${bossLine}
-      <div class="rpg-stage">
-        <div class="rpg-monster-side">
-          <div class="rpg-monster-model idle${m.boss ? " boss" : ""}" aria-hidden="true">${model || `<span class="mm mm-emoji">${m.emoji}</span>`}</div>
-          <div class="rpg-speech" id="rpg-speech">${monsterTaunt()}</div>
-          <div class="rpg-monster-name"><b>${displayMonsterName(r.worldId, m)}</b> <span class="muted small">${r.waveMode ? `Onda ${r.wave}` : (m.boss ? "👑 Chefe" : `Monstro ${r.monsterIdx + 1} de 4`) + (w ? ` · ${w.name}` : "")}</span> <span id="rpg-fury"></span></div>
-          <div class="hpbar"><i id="rpg-monster-hp-fill"></i></div>
-          <div class="small" id="rpg-monster-hp-text"></div>
-        </div>
-        <div class="rpg-hero-card">
-          <div class="rpg-hero-head"><b>🧑 Herói</b><span class="muted small">Nv <span id="rpg-hero-level">${hero.heroLevel}</span></span></div>
-          <div class="hpbar hero"><i id="rpg-hero-hp-fill"></i></div>
-          <div class="small" id="rpg-hero-hp-text"></div>
-          <div class="rpg-seals" id="rpg-seals"></div>
-        </div>
+      <div class="rpg-monster-side">
+        <div class="rpg-monster-model idle${m.boss ? " boss" : ""}" aria-hidden="true">${model || `<span class="mm mm-emoji">${m.emoji}</span>`}</div>
+        <div class="rpg-speech" id="rpg-speech">${monsterTaunt()}</div>
+        <div class="rpg-monster-name"><b>${displayMonsterName(r.worldId, m)}</b> <span class="muted small">${r.waveMode ? `Onda ${r.wave}` : (m.boss ? "👑 Chefe" : `Monstro ${r.monsterIdx + 1} de 4`) + (w ? ` · ${w.name}` : "")}</span> <span id="rpg-fury"></span></div>
+        <div class="hpbar"><i id="rpg-monster-hp-fill"></i></div>
+        <div class="small" id="rpg-monster-hp-text"></div>
+      </div>
+    </div>`;
+  if (hp) hp.innerHTML = `
+    <div class="rpg-arena card rpg-hero-block">
+      <div class="rpg-hero-card">
+        <div class="rpg-hero-head"><b>🧑 Herói</b><span class="muted small">Nv <span id="rpg-hero-level">${hero.heroLevel}</span></span></div>
+        <div class="hpbar hero"><i id="rpg-hero-hp-fill"></i></div>
+        <div class="small" id="rpg-hero-hp-text"></div>
+        <div class="rpg-seals" id="rpg-seals"></div>
       </div>
       <div class="combo-bar-wrap">
         <div class="small muted" id="rpg-combo-text"></div>
@@ -1953,7 +2127,9 @@ function renderRpgPanel() {
       <div class="small muted" id="rpg-skill-status" style="margin-top:6px"></div>
       <div class="small muted" style="margin-top:8px" id="rpg-damage-info"></div>
     </div>`;
-  p.querySelectorAll("[data-skill]").forEach((b) => b.addEventListener("click", () => useSkill(b.dataset.skill)));
+  // Garante a ordem na tela: inimigo → frase → herói/habilidades.
+  movePhraseBelowArena();
+  (hp || p).querySelectorAll("[data-skill]").forEach((b) => b.addEventListener("click", () => useSkill(b.dataset.skill)));
   updateRpgPanel();
 }
 // Atualiza só números, barras e botões da arena — sem recriar o HTML.
@@ -1987,7 +2163,9 @@ function updateRpgPanel() {
   let active = [];
   if (r.doubleLeft > 0) active.push(`⚔️ Golpe Duplo: ${r.doubleLeft} letra(s) com dano dobrado`);
   if (r.shield) active.push("🛡️ Escudo ativo: bloqueia o próximo contra-ataque");
-  p.querySelectorAll("[data-skill]").forEach((b) => {
+  // Os botões de habilidade vivem no painel do herói (#rpg-hero-panel),
+  // depois da frase — não dentro de #rpg-panel.
+  document.querySelectorAll("#rpg-hero-panel [data-skill]").forEach((b) => {
     const skill = (window.RPG_SKILLS || []).find((s) => s.id === b.dataset.skill);
     if (!skill) return;
     const cd = b.querySelector(".skill-cd");
@@ -2208,6 +2386,10 @@ async function onMonsterDefeated() {
   else setWorldProgress(r.worldId, r.monsterIdx + 1);
   const next = r.enemies[r.monsterIdx + 1];
   const p = $("#rpg-panel");
+  // A recompensa substitui a arena: o bloco do herói some junto (antes
+  // ele vivia dentro do mesmo painel e sumia com ele).
+  const hp = $("#rpg-hero-panel");
+  if (hp) hp.innerHTML = "";
   const last = r.monsterIdx === r.enemies.length - 1;
   const hero = state.hero || { gold: 0, potions: 0, bigPotions: 0 };
   const kill = r.lastKill;
@@ -2237,7 +2419,7 @@ async function onMonsterDefeated() {
       ${next ? `
       <div class="card rpg-next-card">
         <div class="rpg-medallion small" aria-hidden="true">${next.emoji}</div>
-        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + next.name}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${next.damage} por erro`}</div><div class="small muted">${nextIsFinal ? "" : (nextIsBoss && next.bossLine ? next.bossLine : (next.lines && next.lines[0]) || "")}</div></div>
+        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${next.damage} por erro`}</div><div class="small muted">${nextIsFinal ? "" : (nextIsBoss && next.bossLine ? next.bossLine : (next.lines && next.lines[0]) || "")}</div></div>
       </div>` : `<p class="muted">Você venceu todos os monstros de ${world ? world.name : "este mundo"}!</p>`}
       <div class="row" style="justify-content:center; margin-top:12px">
         ${!last ? `<button class="btn" id="btn-continue">⚔️ Continuar batalhando</button>` : `<button class="btn" id="btn-continue">🏆 Ver resultado final</button>`}
@@ -2349,6 +2531,14 @@ async function onWaveDefeated() {
   const r = game.rpg;
   if (!r || r.waitingReward) return;
   r.waitingReward = true;
+  // Trava de entrada DA ONDA (item 4): a partir daqui, e até a próxima onda
+  // estar ativa, nenhuma tecla vale — nem as digitadas no instante da
+  // morte, nem as que o teclado do celular entrega atrasadas ao recuperar
+  // o foco. O campo e todo o estado de digitação pendente são drenados
+  // agora; o `input` vazio impede que o IME restaure letras depois. A
+  // trava só solta no fim da transição (ver abaixo), depois da frase nova.
+  game.inputLocked = true;
+  game.composing = false;
   game.paused = true;
   freezeTimer();
   playBattleSound("victory");
@@ -2402,6 +2592,17 @@ async function onWaveDefeated() {
   renderRpgPanel();
   setPhrase(nextPhraseForMode());
   input.focus();
+  // A trava só solta agora — e só depois de drenar o campo mais uma vez:
+  // entre setPhrase() e o foco, o teclado do celular pode devolver letras
+  // digitadas durante a transição. Os contadores de erro da nova onda
+  // (battleErrors/killErrors) já foram zerados acima, antes de qualquer
+  // tecla valer. O pequeno atraso cobre a entrega atrasada do IME ao
+  // recuperar o foco; sem partida ativa, a trava fica como está.
+  setTimeout(() => {
+    if (!game.running || game.rpg !== r) return;
+    clearCapture();
+    game.inputLocked = false;
+  }, 50);
 }
 // ---------- Loja do herói (compartilhada: Configurações, Início e recompensa) ----------
 function shopItemsHtml(h) {

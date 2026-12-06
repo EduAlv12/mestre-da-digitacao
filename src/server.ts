@@ -103,7 +103,7 @@ const RPG_WORLDS: Record<string, { id: string; name: string; monsters: (string |
     xp: [60, 75, 90, 150],
   },
   castelo: {
-    id: "castelo", name: "Castelo do Dragão",
+    id: "castelo", name: "Castelo Sombrio",
     monsters: ["Cavaleiro Caído", "Gárgula de Pedra", "Mago Negro", null],
     gold: [60, 60, 60, 0],
     xp: [75, 90, 105, 0],
@@ -175,17 +175,17 @@ const LOOT_NAMES: Record<string, Record<string, string[]>> = {
   arma: {
     Comum: ["Espada Enferrujada", "Adaga Cega", "Machado Velho"],
     Raro: ["Lâmina da Floresta", "Espada do Cavaleiro", "Arco Élfico"],
-    Épico: ["Presa do Dragão", "Lâmina Ancestral", "Espada do Rei Rato"],
+    Épico: ["Presa Sombria", "Lâmina Ancestral", "Espada do Guardião"],
   },
   armadura: {
     Comum: ["Armadura de Couro", "Escudo Rachado", "Elmo Amassado"],
     Raro: ["Armadura de Escamas", "Escudo da Floresta", "Elmo do Guardião"],
-    Épico: ["Armadura do Dragão", "Manto do Ent", "Escudo Ancestral"],
+    Épico: ["Armadura Sombria", "Manto da Floresta", "Escudo Ancestral"],
   },
   amuleto: {
     Comum: ["Amuleto de Pedra", "Pingente Simples", "Colar de Dente"],
     Raro: ["Amuleto da Lua", "Pingente Encantado", "Colar da Fada"],
-    Épico: ["Coração do Dragão", "Amuleto Ancestral", "Olho do Dragão"],
+    Épico: ["Coração Sombrio", "Amuleto Ancestral", "Olho Sombrio"],
   },
 };
 const LOOT_BONUS: Record<string, Record<string, number>> = {
@@ -569,10 +569,16 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
     [req.userId],
   );
   const completedWorlds = new Set(worldsRows.map((r) => String(r.world_id)));
+  // Desbloqueio "gruda": um mundo desbloqueia quando o anterior é
+  // concluído e CONTINUA desbloqueado mesmo que o anterior seja rejogado
+  // (conclusão apagada por /api/rpg/replay-world) — basta o jogador já
+  // ter passado por ele (ele mesmo ou um mundo depois concluído). Sem
+  // isso, rejogar a caverna trancaria a floresta no meio da jornada.
+  const furthestCompleted = Math.max(-1, ...[...completedWorlds].map((w) => WORLD_ORDER.indexOf(w)));
   const rpgWorlds: Record<string, { unlocked: boolean; completed: boolean }> = {};
   WORLD_ORDER.forEach((w, i) => {
     rpgWorlds[w] = {
-      unlocked: i === 0 || completedWorlds.has(WORLD_ORDER[i - 1]),
+      unlocked: i === 0 || i <= furthestCompleted + 1,
       completed: completedWorlds.has(w),
     };
   });
@@ -947,12 +953,16 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
         throw new ApiError(400, "O monstro não corresponde a esse abate.");
       }
       // Desbloqueio de mundo: floresta exige a caverna concluída; castelo
-      // exige a floresta concluída. Concluir = derrotar o chefe do mundo.
+      // exige a floresta concluída — mas o desbloqueio "gruda": quem já
+      // concluiu este mundo (ou um depois dele) continua podendo jogar
+      // nele mesmo depois de rejogar o mundo anterior (ver /api/progress).
       if (worldId === "floresta" || worldId === "castelo") {
-        const prevWorld = worldId === "floresta" ? "caverna" : "floresta";
+        const idx = WORLD_ORDER.indexOf(worldId);
+        const gateWorlds = WORLD_ORDER.slice(idx - 1);
+        const placeholders = gateWorlds.map(() => "?").join(",");
         const unlocked = await tx.get(
-          "SELECT 1 AS one FROM rpg_worlds WHERE user_id = ? AND world_id = ? AND completed = 1",
-          [userId, prevWorld],
+          `SELECT 1 AS one FROM rpg_worlds WHERE user_id = ? AND world_id IN (${placeholders}) AND completed = 1`,
+          [userId, ...gateWorlds],
         );
         if (!unlocked) {
           throw new ApiError(403, "Complete o mundo anterior para desbloquear este mundo.");
@@ -1147,6 +1157,31 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
     };
   });
   res.json({ ok: true, wave, ...out });
+});
+
+// Rejogar um mundo concluído: apaga a conclusão dele, para o jogador
+// recomeçar do primeiro monstro. Sem isso o cliente até zerava o
+// progresso local, mas o próximo /api/progress trazia `completed: true`
+// de volta e o mundo seguia travado como "Concluído". Os mundos
+// seguintes NÃO trancam: o desbloqueio "gruda" (ver /api/progress) —
+// só o mundo rejogado volta a ficar incompleto. Conquistas, conduta,
+// ouro/XP e itens já ganhos não são tocados; a nova jornada usa um
+// adventureId novo, então as recompensas creditam normalmente.
+app.post("/api/rpg/replay-world", auth, async (req: AuthedRequest, res) => {
+  const userId = req.userId as number;
+  const worldId = typeof req.body?.worldId === "string" ? req.body.worldId : "";
+  if (!RPG_WORLDS[worldId]) {
+    return res.status(400).json({ error: "Mundo inválido." });
+  }
+  const row = await db.get<{ completed: number }>(
+    "SELECT completed FROM rpg_worlds WHERE user_id = ? AND world_id = ?",
+    [userId, worldId],
+  );
+  if (!row || !row.completed) {
+    return res.status(400).json({ error: "Este mundo ainda não foi concluído." });
+  }
+  await db.run("DELETE FROM rpg_worlds WHERE user_id = ? AND world_id = ?", [userId, worldId]);
+  res.json({ ok: true, worldId });
 });
 
 const SHOP = {

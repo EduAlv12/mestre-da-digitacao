@@ -251,7 +251,7 @@ window.DAILY = [
 window.MONSTERS = [
   { name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", taunt: "Squeak! Vou roer todas as suas letras!" },
   { name: "Goblin Trapaceiro", hp: 420, damage: 10, emoji: "👺", taunt: "Hehe! Suas letras são minhas agora!" },
-  { name: "Dragão das Sombras", hp: 600, damage: 12, emoji: "🐉", taunt: "ROAR! Ninguém passa pelo Dragão das Sombras!" },
+  { name: "Dragão das Sombras", hp: 600, damage: 12, emoji: "🐉", taunt: "ROAR! Ninguém passa pelo último guardião!" },
 ];
 
 // ---------- Aventura RPG 2.0: mundos, monstros, história e destino ----------
@@ -263,31 +263,31 @@ window.MONSTERS = [
 window.RPG_WORLDS = [
   {
     id: "caverna", name: "Caverna Sombria", color: "#b9a7d6", colorDeep: "#7c6aa8",
-    story: "Dizem que um rato coroado rouba as palavras de quem passa pela caverna. Seu teclado é sua espada — recupere cada letra.",
+    story: "Dizem que um guardião sombrio rouba as palavras de quem passa pela caverna. Seu teclado é sua espada — recupere cada letra.",
     rewardGold: [40, 40, 40, 80], rewardXp: [45, 60, 75, 120],
     enemies: [
       { id: "rato", name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", model: "rato", lines: ["Squeak! Vou roer todas as suas letras!", "O queijo é meu, as letras também!", "Nham nham… suas palavras são crocantes!"] },
       { id: "morcego", name: "Morcego Sombrio", hp: 340, damage: 9, emoji: "🦇", model: "morcego", lines: ["O escuro é meu lar… e agora é seu fim!", "Flap flap! Não consegue me acertar no escuro, consegue?", "Seus erros ecoam pela caverna!"] },
       { id: "aranha", name: "Aranha Gigante", hp: 400, damage: 10, emoji: "🕷️", model: "aranha", lines: ["Minha teia prende até as palavras mais rápidas!", "Oito patas, zero piedade.", "Você é só mais uma mosca no meu teclado!"] },
-      { id: "rei-rato", name: "Rei Rato", hp: 550, damage: 12, emoji: "👑", model: "rei-rato", boss: true, lines: ["Ajoelhe-se diante do Rei Rato!", "Minha coroa é feita de letras roubadas!", "Ninguém sai da minha caverna com as palavras!"],
-        bossLine: "O Rei Rato ergue sua coroa torta: “Minhas letras, minhas regras!”" },
+      { id: "rei-rato", name: "Rei Rato", hp: 550, damage: 12, emoji: "👑", model: "rei-rato", boss: true, lines: ["Ajoelhe-se diante do guardião da caverna!", "Minha coroa é feita de letras roubadas!", "Ninguém sai da minha caverna com as palavras!"],
+        bossLine: "O guardião ergue sua coroa torta: “Minhas letras, minhas regras!”" },
     ],
   },
   {
     id: "floresta", name: "Floresta Encantada", color: "#8fd6a8", colorDeep: "#3d8b5f",
-    story: "A floresta escureceu quando o Ent Ancião adormeceu sob um feitiço. Atravesse-a com cuidado: nem tudo o que brilha é amigo.",
+    story: "A floresta escureceu quando o seu guardião adormeceu sob um feitiço. Atravesse-a com cuidado: nem tudo o que brilha é amigo.",
     rewardGold: [50, 50, 50, 100], rewardXp: [60, 75, 90, 150],
     enemies: [
       { id: "goblin", name: "Goblin Trapaceiro", hp: 420, damage: 10, emoji: "👺", model: "goblin", lines: ["Hehe! Suas letras são minhas agora!", "Troco suas palavras por… nada! Hehe!", "Errou? Que pena… para você!"] },
       { id: "lobo", name: "Lobo Cinzento", hp: 480, damage: 11, emoji: "🐺", model: "lobo", lines: ["Auuuu! A floresta inteira ouviu seu erro!", "Minhas presas são mais rápidas que seus dedos!", "Fuja, tecladista… fuja!"] },
       { id: "fada", name: "Fada Sombria", hp: 520, damage: 12, emoji: "🧚", model: "fada", lines: ["Meu pó mágico embaralha suas letras!", "Brilho bonito, coração sombrio.", "Você digitou… errado. De novo. Que feitiço!"] },
       { id: "ent", name: "Ent Ancião", hp: 700, damage: 14, emoji: "🌳", model: "ent", boss: true, lines: ["Quem ousa acordar a floresta?", "Minhas raízes guardam mil palavras perdidas.", "Cresci por cem anos… e você não passa daqui!"],
-        bossLine: "O Ent Ancião abre os olhos de casca: “Quem ousa acordar a floresta?”" },
+        bossLine: "O guardião abre os olhos de casca: “Quem ousa acordar a floresta?”" },
     ],
   },
   {
-    id: "castelo", name: "Castelo do Dragão", color: "#f2b8a0", colorDeep: "#b4552d",
-    story: "No alto do castelo, o Dragão das Sombras guarda a última palavra. Suba as torres, derrote seus guardiões e enfrente o chefe final.",
+    id: "castelo", name: "Castelo Sombrio", color: "#f2b8a0", colorDeep: "#b4552d",
+    story: "No alto do castelo, o último guardião guarda a última palavra. Suba as torres, derrote seus guardiões e enfrente o chefe final.",
     // O chefe do castelo é dinâmico (RPG_FINAL_BOSSES): as recompensas
     // dele vêm do destino do jogador, não desta tabela.
     rewardGold: [60, 60, 60, 0], rewardXp: [75, 90, 105, 0],
@@ -297,8 +297,8 @@ window.RPG_WORLDS = [
       { id: "mago", name: "Mago Negro", hp: 760, damage: 14, emoji: "🧙", model: "mago", lines: ["Meus feitiços trocam suas letras de lugar!", "O livro negro já escreveu o seu fim!", "Abracadabra… errou de novo!"] },
       // O chefe do mundo 3 é dinâmico (ver RPG_FINAL_BOSS em app.js):
       // Herói → Dragão das Sombras (1000); Sobrevivente → Dragão Enfraquecido (650).
-      { id: "dragao", name: "Dragão das Sombras", hp: 900, damage: 16, emoji: "🐉", model: "dragao", boss: true, lines: ["ROAR! Ninguém passa pelo Dragão das Sombras!", "Minhas chamas devoram palavras inteiras!", "O castelo inteiro treme com meu rugido!"],
-        bossLine: "O Dragão das Sombras desce em chamas: “Um herói de verdade… enfim, um oponente digno!”" },
+      { id: "dragao", name: "Dragão das Sombras", hp: 900, damage: 16, emoji: "🐉", model: "dragao", boss: true, lines: ["ROAR! Ninguém passa pelo último guardião!", "Minhas chamas devoram palavras inteiras!", "O castelo inteiro treme com meu rugido!"],
+        bossLine: "O último guardião desce em chamas: “Um herói de verdade… enfim, um oponente digno!”" },
     ],
   },
 ];
@@ -311,13 +311,13 @@ window.RPG_FINAL_BOSSES = {
   heroi: {
     id: "dragao-sombras", name: "Dragão das Sombras", hp: 1000, damage: 16, emoji: "🐉", model: "dragao", boss: true,
     lines: ["ROAR! Um herói de verdade… enfim, um oponente digno!", "Você chegou sem nunca cair. Impressionante… e imperdoável!"],
-    bossLine: "O Dragão das Sombras desce em chamas, em toda a sua força: “Você chegou inteiro até aqui. Então venha — o final verdadeiro espera!”",
+    bossLine: "O último guardião desce em chamas, em toda a sua força: “Você chegou inteiro até aqui. Então venha — o final verdadeiro espera!”",
     rewardGold: 150, rewardXp: 220, ending: "verdadeiro",
   },
   sobrevivente: {
     id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 650, damage: 12, emoji: "🐉", model: "dragao-fraco", boss: true,
     lines: ["Você veio… mesmo cansado… venha, termine isto.", "Minhas chamas já não queimam como antes… mas ainda queimam."],
-    bossLine: "O Dragão Enfraquecido se arrasta, ferido e sem fôlego: “Você chegou… arrastando-se como eu. Termine isto — um de nós dois cai hoje.”",
+    bossLine: "O último guardião se arrasta, ferido e sem fôlego: “Você chegou… arrastando-se como eu. Termine isto — um de nós dois cai hoje.”",
     rewardGold: 80, rewardXp: 120, ending: "sobrevivente",
   },
 };
@@ -352,17 +352,17 @@ window.RPG_LOOT_NAMES = {
   arma: {
     Comum: ["Espada Enferrujada", "Adaga Cega", "Machado Velho"],
     Raro: ["Lâmina da Floresta", "Espada do Cavaleiro", "Arco Élfico"],
-    "Épico": ["Presa do Dragão", "Lâmina Ancestral", "Espada do Rei Rato"],
+    "Épico": ["Presa Sombria", "Lâmina Ancestral", "Espada do Guardião"],
   },
   armadura: {
     Comum: ["Armadura de Couro", "Escudo Rachado", "Elmo Amassado"],
     Raro: ["Armadura de Escamas", "Escudo da Floresta", "Elmo do Guardião"],
-    "Épico": ["Armadura do Dragão", "Manto do Ent", "Escudo Ancestral"],
+    "Épico": ["Armadura Sombria", "Manto da Floresta", "Escudo Ancestral"],
   },
   amuleto: {
     Comum: ["Amuleto de Pedra", "Pingente Simples", "Colar de Dente"],
     Raro: ["Amuleto da Lua", "Pingente Encantado", "Colar da Fada"],
-    "Épico": ["Coração do Dragão", "Amuleto Ancestral", "Olho do Dragão"],
+    "Épico": ["Coração Sombrio", "Amuleto Ancestral", "Olho Sombrio"],
   },
 };
 window.RPG_LOOT_BONUS = {
