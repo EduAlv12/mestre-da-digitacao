@@ -164,7 +164,7 @@ function destinyFor(c: Conduct): "heroi" | "sobrevivente" {
 function finalBossFor(path: "heroi" | "sobrevivente") {
   return path === "heroi"
     ? { id: "dragao-sombras", name: "Dragão das Sombras", hp: 1500, gold: 180, xp: 260, ending: "verdadeiro" }
-    : { id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 1100, gold: 100, xp: 150, ending: "sobrevivente" };
+    : { id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 1300, gold: 100, xp: 150, ending: "sobrevivente" };
 }
 
 // ---------- loot (itens de batalha) ----------

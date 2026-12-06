@@ -26,12 +26,18 @@
   --space-md: 16px;
   --space-lg: 24px;
   --space-xl: 32px;
-  /* Escala tipográfica. */
-  --fs-h1: clamp(1.65rem, 5vw, 2.3rem);
-  --fs-h2: 1.25rem;
-  --fs-h3: 1.1rem;
+  /* Escala tipográfica — só 3 tamanhos em todo o app: destaque (títulos
+     de tela), título (seções e cartões) e corpo (todo o resto). As vars
+     antigas (--fs-h1/--fs-h2/--fs-h3/--fs-small) apontam para elas, para
+     o resto do CSS não mudar. Números grandes de placar (estrelas,
+     contagem, PPM) não entram na escala: são numerais decorativos. */
+  --fs-display: clamp(1.65rem, 5vw, 2.3rem);
+  --fs-title: 1.25rem;
   --fs-body: 1rem;
-  --fs-small: .85rem;
+  --fs-h1: var(--fs-display);
+  --fs-h2: var(--fs-title);
+  --fs-h3: var(--fs-title);
+  --fs-small: var(--fs-body);
   --shadow-card: 0 1px 2px rgba(0,0,0,.25), 0 8px 24px rgba(0,0,0,.16);
   --shadow-pop: 0 12px 32px rgba(0,0,0,.45);
   --shadow-key: 0 3px 0 rgba(0,0,0,.28);
@@ -151,7 +157,7 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 }
 .hero-eyebrow {
   display: inline-block; font-family: var(--font-display); font-weight: 600;
-  font-size: .85rem; letter-spacing: .08em; text-transform: uppercase;
+  font-size: var(--fs-body); letter-spacing: .08em; text-transform: uppercase;
   color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   padding: 6px 12px; border-radius: 999px; margin-bottom: 12px;
@@ -218,6 +224,28 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 #daily-card .badge { background: var(--gold); color: #3a2c00; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
+
+/* ---------- utilitários compartilhados (Início) ---------- */
+/* Título de seção: mesmo tamanho de h2, sem margem de h2 dentro de cartão. */
+.section-title { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-title); margin: 22px 0 10px; line-height: 1.3; }
+/* Faixa-resumo da Início: sequência, meta, recorde e melhor onda numa
+   única linha (quebra em várias no celular), sem cartão nem parágrafos. */
+.summary-strip { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 14px; box-shadow: var(--shadow-card); }
+.summary-item { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; font-size: var(--fs-body); white-space: nowrap; }
+.summary-bar { display: inline-block; width: 64px; height: 8px; background: var(--surface2); border-radius: 999px; overflow: hidden; }
+.summary-bar i { display: block; height: 100%; background: var(--accent); transition: width .4s ease; }
+/* Chips dos cartões de modo: duração e dificuldade em pílulas, no lugar
+   das linhas soltas de meta/estrelas. */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-body); font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+.chip-stars { color: var(--gold); letter-spacing: 2px; }
+/* Controle segmentado compacto da dificuldade das frases (Início): rótulo
+   + três botões colados, sem cartão nem texto explicativo. */
+.difficulty-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.difficulty-label { font-weight: 800; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow-card); }
+.seg-btn { background: none; border: none; color: var(--muted); font-family: var(--font-body); font-weight: 800; font-size: var(--fs-body); padding: 10px 16px; min-height: 44px; }
+.seg-btn.active { background: var(--accent); color: var(--on-accent); }
 .ok { color: var(--good); margin-top: 8px; font-size: .9rem; line-height: 1.5; }
 .warn-text { color: #fca5a5; margin-top: 8px; font-size: .9rem; line-height: 1.5; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -245,7 +273,7 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ---------- cartões de modo como fases do jogo ---------- */
-.diff { font-size: .8rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--surface2); color: var(--accent2); align-self: flex-start; }
+.diff { font-size: var(--fs-body); font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--surface2); color: var(--accent2); align-self: flex-start; }
 .diff.dificil { color: #f87171; }
 .mode-card { display: flex; flex-direction: column; }
 .mode-top { display: flex; align-items: center; gap: 8px; }
@@ -257,22 +285,17 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
   border-radius: 16px; box-shadow: var(--shadow-key);
 }
 .mode-level {
-  font-family: var(--font-display); font-weight: 600; font-size: .8rem;
+  font-family: var(--font-display); font-weight: 600; font-size: var(--fs-body);
   letter-spacing: .08em; text-transform: uppercase; color: var(--accent);
 }
 .mode-top .diff { margin-left: auto; }
 .mode-card h3 { margin: 12px 0 2px; }
-.mode-meta { color: var(--accent); font-size: var(--fs-small); font-weight: 800; letter-spacing: .02em; margin: 2px 0 0; }
-.mode-stars { color: var(--gold); font-size: 1.05rem; letter-spacing: 3px; line-height: 1.4; margin: 6px 0 0; }
 /* Objetivo do modo em uma linha: o cartão inteiro se lê num relance. */
-.mode-goal { color: var(--muted); font-size: .95rem; line-height: 1.5; margin: 6px 0 12px; }
-.mode-card .btn { margin-top: auto; }
+.mode-goal { color: var(--muted); font-size: var(--fs-body); line-height: 1.5; margin: 6px 0 0; }
+.mode-card .btn { margin-top: 12px; }
 
 /* ---------- menu dinâmico da Início: herói + grupos com trilhos ---------- */
 .mode-menu { display: flex; flex-direction: column; gap: 20px; }
-/* Cartão da dificuldade das frases no topo do menu de modos. */
-.difficulty-card { margin-bottom: 0; }
-.difficulty-card .row { flex-wrap: wrap; }
 /* Cartão-herói do modo recomendado: grande, com gradiente azul bebê. */
 .mode-hero {
   margin-bottom: 0; padding: 22px; cursor: pointer;
@@ -281,7 +304,7 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 }
 .mode-hero-eyebrow {
   display: inline-block; font-family: var(--font-display); font-weight: 600;
-  font-size: .8rem; letter-spacing: .08em; text-transform: uppercase;
+  font-size: var(--fs-body); letter-spacing: .08em; text-transform: uppercase;
   color: var(--on-accent, #0b1c26); background: var(--accent);
   padding: 5px 12px; border-radius: 999px; box-shadow: 0 2px 0 rgba(0,0,0,.25);
 }
@@ -294,7 +317,7 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
   border-radius: 22px; box-shadow: var(--shadow-key);
 }
 .mode-hero-text { min-width: 0; }
-.mode-hero h3 { font-size: 1.6rem; margin: 4px 0 2px; }
+.mode-hero h3 { font-size: var(--fs-display); margin: 4px 0 2px; }
 .mode-hero .btn { width: 100%; max-width: 420px; }
 /* Títulos de grupo: ícone grande + nome + subtítulo. */
 .mode-group-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
@@ -512,13 +535,34 @@ select.text { appearance: none; -webkit-appearance: none; padding-right: 34px; }
 
 /* ---------- telas adicionadas pelo frontend ---------- */
 #view-help p, #view-account p, #res-subtitle { line-height: 1.6; }
-#home-records .stat b { font-size: 1.3rem; }
 #hero-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 1rem; line-height: 1.5; }
 #hero-summary b { color: var(--accent); }
 /* Modal da loja: um pouco mais largo que os outros, para caber item + botão. */
 #shop-modal .modal { max-width: 560px; }
 /* Seções recolhíveis (ex.: teclado nas Configurações): o resumo é o botão. */
 details.card summary { cursor: pointer; }
+/* Grupos recolhíveis das Configurações: o título do grupo é o botão. */
+.settings-group summary { list-style-position: inside; }
+/* Nota de ajuda pequena dentro de um grupo: só o resumo aparece até abrir. */
+.help-note { margin-top: 14px; }
+.help-note summary { cursor: pointer; color: var(--accent); font-weight: 800; font-size: .95rem; }
+.help-note p { margin-top: 8px; }
+
+/* Como Jogar: começo rápido em 5 passos numerados como teclas. */
+.quick-steps { list-style: none; counter-reset: qs; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.quick-steps li { counter-increment: qs; display: flex; gap: 10px; align-items: flex-start; line-height: 1.55; }
+.quick-steps li::before {
+  content: counter(qs); flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; margin-top: 1px;
+  font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: var(--on-accent, #0b1c26);
+  background: var(--accent); border-radius: 9px;
+  border-bottom: 3px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+/* Listas compactas das seções expansíveis do Como Jogar. */
+.help-list { list-style: none; padding: 0; }
+.help-list li { padding: 7px 0; border-bottom: 1px solid var(--border); line-height: 1.55; }
+.help-list li:last-child { border-bottom: none; }
 #rpg-intro-modal .modal { max-width: 480px; }
 #auth-display { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .95rem; line-height: 1.5; }
 
@@ -540,8 +584,6 @@ body.hardcore-error main { animation: shake .3s; }
   #tabbar { display: flex; }
   .userbox { margin-left: auto; font-size: .85rem; }
   main { padding: 18px 14px 118px; padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
-  h1 { font-size: 1.45rem; }
-  h2 { font-size: 1.15rem; }
   .hero { padding: 14px 4px 2px; }
   .keycap { min-width: 38px; height: 42px; }
   .keycap-wide { min-width: 82px; }
@@ -812,6 +854,16 @@ body.focus-typing #fall-area { opacity: 1; }
 .world-enemies li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: .92rem; }
 .world-enemies li:last-child { border-bottom: none; }
 .world-enemies .boss-li { font-weight: 800; color: var(--gold-soft); }
+/* Detalhe expansível de um monstro no mapa: só o nó tocado mostra vida,
+   contra-ataque e recompensa — os outros nós ficam só com o nome. */
+.map-node-detail { margin: 10px auto 4px; max-width: 520px; text-align: left; }
+/* "Ver detalhes" das telas de resultado e de recompensa: os números
+   secundários ficam atrás de um toque; os principais ficam sempre visíveis. */
+.res-details { max-width: 560px; margin: 4px auto 0; text-align: left; }
+.res-details summary { cursor: pointer; font-weight: 800; color: var(--accent); text-align: center; list-style: none; }
+.res-details summary::-webkit-details-marker { display: none; }
+.res-details summary::before { content: "▸ "; }
+.res-details[open] summary::before { content: "▾ "; }
 .rpg-map-path { position: relative; margin: 16px auto 4px; max-width: 520px; padding-left: 8px; }
 .map-node {
   position: relative; display: flex; gap: 12px; align-items: center; text-align: left;
@@ -903,4 +955,22 @@ body.focus-typing #fall-area { opacity: 1; }
 @media (max-width: 600px) {
   .rpg-monster-model { width: 100px; height: 100px; }
   .rpg-monster-model .mm { width: 88px; height: 88px; }
+}
+
+/* ---------- aviso (toast) ----------
+   No TOPO, logo abaixo do cabeçalho — nunca embaixo, onde cobria o campo
+   de digitação e a barra de abas. O visual (cores, pílula, sombra) e o
+   comportamento (some após 3 s, ver showToast em app.js) não mudam; só a
+   posição saiu do estilo embutido do index.html para cá. No celular o
+   cabeçalho pode ocupar duas linhas (logo + usuário), por isso o topo é
+   maior que no desktop. */
+#toast {
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 76px);
+  transform: translateX(-50%); z-index: 1000; display: none;
+  background: var(--accent, #a9d6e5); color: var(--on-accent, #0b1c26);
+  padding: 10px 18px; border-radius: 24px; font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0,0,0,.35); max-width: 90vw; text-align: center;
+}
+@media (max-width: 600px) {
+  #toast { top: calc(env(safe-area-inset-top, 0px) + 104px); }
 }

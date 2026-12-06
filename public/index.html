@@ -29,7 +29,7 @@
     <div class="hero">
       <span class="hero-eyebrow">⌨️ Jogo de digitação</span>
       <h1>Treine sua digitação, um texto por vez</h1>
-      <p class="lead">Digite com velocidade e precisão, ganhe XP, suba de nível e derrote monstros na Aventura RPG. Crie uma conta e seu progresso acompanha você em qualquer aparelho.</p>
+      <p class="lead">Digite, ganhe XP e derrote monstros na Aventura RPG.</p>
       <div class="keycaps" aria-hidden="true">
         <span class="keycap">D</span><span class="keycap">I</span><span class="keycap">G</span><span class="keycap">I</span><span class="keycap">T</span><span class="keycap">E</span><span class="keycap keycap-wide">espaço</span>
       </div>
@@ -51,28 +51,20 @@
         <button class="btn" id="btn-daily">Jogar o Desafio Diário</button>
         <span class="small muted" id="daily-status"></span>
       </div>
-      <p class="small" id="daily-streak-line" style="margin-top:10px"></p>
     </div>
 
-    <div class="card" id="home-streak-card">
-      <h2 style="margin-top:0">🔥 Sua sequência</h2>
-      <p class="muted" id="home-streak-line">Jogue hoje para começar sua sequência.</p>
-      <h2 style="margin-top:14px">🎯 Meta de hoje</h2>
-      <div class="progress-bar"><i id="daily-goal-bar" style="width:0%"></i></div>
-      <p class="muted" id="daily-goal-line">Meta de hoje: jogue 3 partidas — 0/3 concluídas.</p>
+    <div class="summary-strip" id="home-summary">
+      <span class="summary-item" id="summary-streak">🔥 Comece hoje</span>
+      <span class="summary-item"><span id="summary-goal">🎯 Meta 0/3</span><span class="summary-bar"><i id="daily-goal-bar" style="width:0%"></i></span></span>
+      <span class="summary-item" id="summary-records">🏆 Sem recordes ainda</span>
+      <span class="summary-item" id="summary-wave" style="display:none"></span>
     </div>
 
-    <div class="card" id="home-records-card">
-      <h2 style="margin-top:0">Seus recordes</h2>
-      <div id="home-records"></div>
-    </div>
-
-    <h2>Escolha um modo</h2>
+    <h2 class="section-title">Escolha um modo</h2>
     <div id="mode-grid" class="mode-menu"></div>
 
     <div class="card" id="home-shop-card">
       <h2 style="margin-top:0">🛒 Loja do herói</h2>
-      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG para comprar armas, armaduras e poções.</p>
       <div id="home-shop"></div>
     </div>
   </section>
@@ -86,10 +78,7 @@
     <p class="lead">Sua jornada em três mundos. Derrote os monstros em ordem e liberte o reino.</p>
     <div class="card highlight" id="waves-banner">
       <div class="row" style="justify-content:space-between">
-        <div style="flex:1 1 200px; min-width:0">
-          <h2 style="margin:0">🌊 Ondas Infinitas</h2>
-          <p class="muted" style="margin-top:4px">Monstros sem fim, cada onda mais forte que a anterior — quanto tempo você aguenta? <span id="waves-best-top"></span></p>
-        </div>
+        <p style="margin:0; flex:1 1 200px; min-width:0"><b>🌊 Ondas Infinitas</b> <span class="muted">— monstros sem fim, cada onda mais forte. <span id="waves-best-top"></span></span></p>
         <button class="btn" id="btn-waves-start-top">▶ Começar as ondas</button>
       </div>
     </div>
@@ -97,14 +86,6 @@
     <h2 id="map-world-title">Caverna Sombria</h2>
     <p class="muted" id="map-world-story"></p>
     <div class="rpg-map-path" id="rpg-map-path"></div>
-    <div class="card">
-      <h2 style="margin-top:0">🌊 Ondas Infinitas</h2>
-      <p class="muted">Monstros sem fim, um atrás do outro — cada onda mais forte que a anterior. Quanto tempo você aguenta? Cada onda vencida dá ouro e XP do herói, e sua melhor onda fica registrada.</p>
-      <div class="row">
-        <button class="btn" id="btn-waves-start">▶ Começar as ondas</button>
-        <span class="small muted" id="waves-best"></span>
-      </div>
-    </div>
   </section>
 
   <!-- JOGO -->
@@ -166,7 +147,7 @@
         <div class="stat"><b id="res-time">0s</b><span>Tempo</span></div>
         <div class="stat"><b id="res-xp">0</b><span id="res-xp-label">XP da conta</span></div>
       </div>
-      <p class="muted" id="res-ppm-explain"></p>
+      <details class="res-details"><summary>Ver detalhes</summary><p class="muted" id="res-ppm-explain" style="margin:8px 0 0"></p></details>
       <p id="res-achievements"></p>
       <div class="row" style="justify-content:center; margin-top:14px">
         <button class="btn" id="btn-again">Jogar novamente</button>
@@ -187,18 +168,22 @@
       <div class="stars" id="rpg-end-stars">★★★</div>
       <p id="rpg-end-stars-criteria"></p>
       <div class="stats">
-        <div class="stat"><b id="rpg-end-damage">0</b><span>Dano causado</span></div>
-        <div class="stat"><b id="rpg-end-crits">0</b><span>Críticos</span></div>
-        <div class="stat"><b id="rpg-end-combo">0</b><span>Maior combo</span></div>
-        <div class="stat"><b id="rpg-end-acc">0%</b><span>Precisão</span></div>
         <div class="stat"><b id="rpg-end-ppm">0</b><span>PPM</span></div>
-        <div class="stat"><b id="rpg-end-time">0s</b><span>Tempo</span></div>
+        <div class="stat"><b id="rpg-end-acc">0%</b><span>Precisão</span></div>
         <div class="stat"><b id="rpg-end-xp">0</b><span>XP do herói</span></div>
         <div class="stat"><b id="rpg-end-gold">0 🪙</b><span>Ouro ganho</span></div>
-        <div class="stat"><b id="rpg-end-defeated">0/3</b><span>Monstros</span></div>
-        <div class="stat"><b id="rpg-end-hero-level">1</b><span>Nível do herói</span></div>
         <div class="stat" id="rpg-end-account-xp-stat"><b id="rpg-end-account-xp">…</b><span>XP da conta</span></div>
+        <div class="stat"><b id="rpg-end-defeated">0/3</b><span>Monstros</span></div>
       </div>
+      <details class="res-details"><summary>Ver detalhes</summary>
+        <div class="stats">
+          <div class="stat"><b id="rpg-end-damage">0</b><span>Dano causado</span></div>
+          <div class="stat"><b id="rpg-end-crits">0</b><span>Críticos</span></div>
+          <div class="stat"><b id="rpg-end-combo">0</b><span>Maior combo</span></div>
+          <div class="stat"><b id="rpg-end-time">0s</b><span>Tempo</span></div>
+          <div class="stat"><b id="rpg-end-hero-level">1</b><span>Nível do herói</span></div>
+        </div>
+      </details>
       <p class="small muted" id="rpg-end-save-note" style="margin-top:10px"></p>
       <p id="rpg-end-achievements"></p>
       <div class="row" style="justify-content:center; margin-top:14px">
@@ -212,39 +197,38 @@
   <!-- PROGRESSO -->
   <section class="view" id="view-progress">
     <h1>Seu progresso</h1>
-    <p class="lead" id="progress-lead">Faça login para ver seu progresso salvo — ou jogue como convidado e crie uma conta depois.</p>
+    <p class="lead" id="progress-lead">Seu progresso, salvo neste aparelho ou na sua conta.</p>
     <div class="stats" id="progress-stats"></div>
     <div class="card">
       <h2 style="margin-top:0">Evolução (PPM por partida)</h2>
       <canvas id="chart" width="780" height="220" style="width:100%; height:220px"></canvas>
     </div>
-    <div class="card">
-      <h2 style="margin-top:0">Recordes por modo</h2>
-      <div id="records"></div>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Herói</h2>
-      <div id="hero-summary"></div>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Inventário do herói</h2>
-      <div id="hero-inventory"></div>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Teclas que você mais erra</h2>
-      <div id="error-keys"></div>
-      <p class="small muted">O modo Treino de Teclas já deixa essas letras pré-selecionadas para você praticar.</p>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Conquistas</h2>
-      <div id="achievements"></div>
-    </div>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Recordes por modo</h2></summary>
+      <div id="records" style="margin-top:12px"></div>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Herói</h2></summary>
+      <div id="hero-summary" style="margin-top:12px"></div>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Inventário do herói</h2></summary>
+      <div id="hero-inventory" style="margin-top:12px"></div>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Teclas que você mais erra</h2></summary>
+      <div id="error-keys" style="margin-top:12px"></div>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Conquistas</h2></summary>
+      <div id="achievements" style="margin-top:12px"></div>
+    </details>
   </section>
 
   <!-- RANKING -->
   <section class="view" id="view-ranking">
     <h1>Ranking</h1>
-    <p class="lead">Somente jogadores reais, ordenados pelo melhor PPM e depois pelo XP da conta. O ponto verde indica quem está on-line agora (atividade nos últimos 3 minutos).</p>
+    <p class="lead">Jogadores reais, ordenados por melhor PPM. O ponto verde é quem está on-line agora.</p>
     <div class="card"><div id="ranking-body">Carregando…</div><div class="row" id="ranking-actions" style="margin-top:14px"></div></div>
   </section>
 
@@ -253,32 +237,55 @@
     <h1>Como Jogar</h1>
     <p class="lead">O Mestre da Digitação treina sua velocidade e sua precisão no teclado — no computador ou no celular.</p>
     <div class="card">
-      <h2 style="margin-top:0">O básico</h2>
-      <p>Uma frase aparece na tela e você deve digitá-la <b>letra por letra, direto na frase</b> — toque nela e digite. As letras certas ficam verdes e as erradas ficam vermelhas. Ao terminar a frase, uma nova aparece — exceto no Clássico e no Desafio Diário, que terminam ao fim de uma frase. Se errar uma letra, dá para apagar com Backspace e corrigir (menos no modo Hardcore).</p>
-      <p class="muted">No celular, o teclado de verdade funciona: toque na frase e digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado são recusados e não contam — veja a dica de teclado nas Configurações para desligar as sugestões.</p>
+      <h2 style="margin-top:0">Começo rápido — 5 passos</h2>
+      <ol class="quick-steps">
+        <li><span>Toque na frase e digite <b>letra por letra</b> — verde é acerto, vermelho é erro.</span></li>
+        <li><span>Toque em <b>Iniciar</b> e só então o tempo começa — leia a frase com calma antes.</span></li>
+        <li><span>Errou? Apague com <b>Backspace</b> e corrija (menos no modo Hardcore).</span></li>
+        <li><span>Ao fim da partida, ganhe <b>XP e estrelas</b> — PPM é quantas palavras por minuto você digitaria nesse ritmo.</span></li>
+        <li><span>Na <b>Aventura RPG</b>, cada letra certa ataca o monstro e cada erro sofre contra-ataque.</span></li>
+      </ol>
+      <p class="small muted" style="margin-top:12px">No celular, digite uma letra por vez — sugestões do teclado, autocompletar e texto colado são recusados.</p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost small" data-view="settings" type="button">⌨️ Ver dica de teclado nas Configurações</button>
+      </div>
     </div>
-    <div class="card">
-      <h2 style="margin-top:0">Pontuação: PPM, precisão, estrelas e XP</h2>
-      <p><b>PPM</b> significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é 38 PPM. <b>Precisão</b> é a porcentagem de letras certas. Ao fim da partida você ganha de 1 a 3 <b>estrelas</b> e <b>XP da conta</b> para subir o nível da conta — jogue vários dias seguidos para manter sua sequência.</p>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Os modos</h2>
-      <p><b>Clássico:</b> uma frase com calma, ideal para começar. <b>Contra o Tempo:</b> 60 segundos para digitar o máximo de frases. <b>Partida Rápida:</b> 30 segundos de aquecimento. <b>Palavras que Caem:</b> digite cada palavra antes que ela chegue ao chão — você tem 3 vidas. <b>Desafio Diário:</b> um texto por dia, valendo de 30 a 60 XP, mais um bônus que cresce com sua sequência de dias seguidos, só uma vez por dia. <b>Aventura RPG:</b> três mundos com 4 monstros cada, no mapa da aventura. <b>Ondas Infinitas:</b> monstros sem fim, cada onda mais forte — fica no mapa da Aventura RPG, no cartão no topo do mapa. <b>Treino de Teclas:</b> frases com as letras que você mais erra. <b>Números e Pontuação:</b> códigos, valores, datas e frases formais.</p>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Modo Hardcore</h2>
-      <p>No Hardcore você <b>não pode apagar</b> nada do que digitou, a tela balança durante a partida e cada erro balança mais forte. Para desativar, é preciso completar <b>3 frases seguidas sem nenhum erro</b> — qualquer erro zera a contagem. Ative ou desative nas Configurações.</p>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Aventura RPG</h2>
-      <p><b>Como funciona:</b> a Aventura RPG tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo Sombrio — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com dano multiplicado. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — pelo botão na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. A arma aumenta o dano por letra, deixa o crítico mais forte e aumenta o bônus de completar frases; a armadura reduz o dano do contra-ataque. Completar uma frase dá um golpe bônus no monstro.</p>
-      <p><b>Habilidades:</b> ao subir de nível, o herói aprende habilidades para usar na batalha — Golpe Duplo (Nv 2), Escudo (Nv 3) e Cura Rápida (Nv 4) — cada uma com seu tempo de espera. <b>Fúria:</b> a barra de Fúria na batalha enche a cada acerto; quando a vida cai abaixo de 25%, o herói entra em Fúria e cada letra causa 50% a mais de dano até se curar. <b>Poções:</b> a Poção recupera 30 de vida (30 de ouro) e a Poção Grande, 60 (55 de ouro).</p>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Pontuação: PPM, precisão, estrelas e XP</h2></summary>
+      <p style="margin-top:10px"><b>PPM</b> significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é 38 PPM. <b>Precisão</b> é a porcentagem de letras certas. Ao fim da partida você ganha de 1 a 3 <b>estrelas</b> e <b>XP da conta</b> para subir o nível da conta — jogue vários dias seguidos para manter sua sequência.</p>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Os modos</h2></summary>
+      <ul class="help-list" style="margin-top:10px">
+        <li><b>Clássico:</b> uma frase com calma, ideal para começar.</li>
+        <li><b>Contra o Tempo:</b> 60 segundos para digitar o máximo de frases.</li>
+        <li><b>Partida Rápida:</b> 30 segundos de aquecimento.</li>
+        <li><b>Palavras que Caem:</b> digite cada palavra antes que ela chegue ao chão — você tem 3 vidas.</li>
+        <li><b>Desafio Diário:</b> um texto por dia, valendo de 30 a 60 XP, mais um bônus que cresce com sua sequência de dias seguidos, só uma vez por dia.</li>
+        <li><b>Aventura RPG:</b> três mundos com 4 monstros cada, no mapa da aventura.</li>
+        <li><b>Ondas Infinitas:</b> monstros sem fim, cada onda mais forte — fica no mapa da Aventura RPG, no cartão no topo do mapa.</li>
+        <li><b>Treino de Teclas:</b> frases com as letras que você mais erra.</li>
+        <li><b>Números e Pontuação:</b> códigos, valores, datas e frases formais.</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">Ao terminar uma frase, uma nova aparece — exceto no Clássico e no Desafio Diário, que terminam ao fim de uma frase.</p>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Modo Hardcore</h2></summary>
+      <p style="margin-top:10px">No Hardcore você <b>não pode apagar</b> nada do que digitou, a tela balança durante a partida e cada erro balança mais forte. Para desativar, é preciso completar <b>3 frases seguidas sem nenhum erro</b> — qualquer erro zera a contagem. Ative ou desative nas Configurações.</p>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Aventura RPG: batalha, ouro e loja</h2></summary>
+      <p style="margin-top:10px"><b>Como funciona:</b> a Aventura RPG tem um <b>mapa com três mundos</b> — Caverna Sombria, Floresta Encantada e Castelo Sombrio — cada um com 3 monstros e 1 chefe. O mundo seguinte só abre quando você termina o anterior. Cada letra certa ataca o monstro e cada erro faz o monstro contra-atacar. A cada <b>12 acertos seguidos</b> você dá um golpe crítico com 50% a mais de dano. Derrotar um monstro dá <b>ouro e XP do herói</b> (mais nos mundos avançados), recupera 10 de vida, e os chefes sempre deixam um <b>item de saque</b>. O XP do herói sobe o nível do herói (e a vida máxima); o XP da conta, ganho ao fim da aventura, sobe o nível da conta. Você pode gastar o ouro na <b>Loja do herói</b> (arma, armadura e poções) — pelo botão na tela inicial, nas Configurações ou entre as lutas, na tela de recompensa. A arma aumenta o dano por letra; a armadura reduz o dano do contra-ataque. Completar uma frase dá um golpe bônus no monstro.</p>
       <p><b>Ondas Infinitas:</b> um modo sem fim no mapa da aventura: vença onda após onda de monstros cada vez mais fortes. Sua melhor onda fica registrada no Progresso.</p>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Dica de teclado</h2>
-      <p>Para digitar sem interferência, desligue as sugestões e a correção automática do teclado do celular — o passo a passo está no cartão de teclado nas Configurações.</p>
-    </div>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Habilidades, Fúria e poções</h2></summary>
+      <p style="margin-top:10px"><b>Habilidades:</b> ao subir de nível, o herói aprende habilidades para usar na batalha — Golpe Duplo (Nv 2), Escudo (Nv 3) e Cura Rápida (Nv 4) — cada uma com seu tempo de espera. <b>Fúria:</b> a barra de Fúria na batalha enche a cada acerto; quando a vida cai abaixo de 25%, o herói entra em Fúria e cada letra causa 50% a mais de dano até se curar. <b>Poções:</b> a Poção recupera 30 de vida (30 de ouro) e a Poção Grande, 60 (55 de ouro).</p>
+    </details>
+    <details class="card">
+      <summary><h2 style="margin:0; display:inline">Teclado do celular</h2></summary>
+      <p style="margin-top:10px">Para digitar sem interferência, desligue as sugestões e a correção automática do teclado do celular — o passo a passo está nas Configurações, em Digitação.</p>
+    </details>
   </section>
 
   <!-- CONTA -->
@@ -287,10 +294,7 @@
     <div class="card">
       <h2 style="margin-top:0">Sua conta</h2>
       <div id="account-area"></div>
-    </div>
-    <div class="card" id="account-summary-card">
-      <h2 style="margin-top:0">Seu progresso</h2>
-      <div id="account-summary"></div>
+      <div id="account-summary" style="margin-top:12px"></div>
     </div>
     <div class="card" id="account-password-card" hidden>
       <h2 style="margin-top:0">Trocar senha</h2>
@@ -327,12 +331,19 @@
   <!-- CONFIGURAÇÕES -->
   <section class="view" id="view-settings">
     <h1>Configurações</h1>
-    <div class="card">
-      <h2 style="margin-top:0">Tema</h2>
+    <details class="card settings-group" open>
+      <summary><h2 style="margin:0; display:inline">🎨 Aparência</h2></summary>
+      <label class="field">Tema</label>
       <div class="row" id="theme-picker"></div>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Som e vibração</h2>
+      <label class="field">Tamanho da fonte</label>
+      <select class="text" id="set-font">
+        <option value="pequeno">Pequeno</option>
+        <option value="medio">Médio</option>
+        <option value="grande">Grande</option>
+      </select>
+    </details>
+    <details class="card settings-group">
+      <summary><h2 style="margin:0; display:inline">🔊 Som</h2></summary>
       <label class="field">Som das teclas</label>
       <select class="text" id="set-sound"></select>
       <div class="row" style="margin-top:8px">
@@ -344,40 +355,46 @@
         <option value="normal">Normal</option>
         <option value="alto">Alto</option>
       </select>
-      <label class="field">Tamanho da fonte</label>
-      <select class="text" id="set-font">
-        <option value="pequeno">Pequeno</option>
-        <option value="medio">Médio</option>
-        <option value="grande">Grande</option>
-      </select>
-      <label class="field">Dificuldade das frases</label>
-      <select class="text" id="set-difficulty">
-        <option value="facil">Fácil — frases curtas e simples</option>
-        <option value="medio">Médio — frases do dia a dia</option>
-        <option value="dificil">Difícil — frases longas e palavras menos comuns</option>
-      </select>
       <div class="row" style="margin-top:12px">
         <button class="btn ghost small" id="btn-toggle-sound">🔊 Som: ligado</button>
         <button class="btn ghost small" id="btn-toggle-vib">📳 Vibração: ligada</button>
       </div>
-    </div>
-    <div class="card">
-      <h2 style="margin-top:0">Modo Hardcore</h2>
-      <p class="muted">No modo Hardcore você <b>não pode apagar</b> nada do que digitou, a tela balança o tempo todo durante a partida (e mais forte a cada erro) e um selo mostra sua sequência de frases perfeitas. Para desativar, é preciso completar <b>3 frases seguidas sem nenhum erro</b> — qualquer erro zera a contagem.</p>
+    </details>
+    <details class="card settings-group">
+      <summary><h2 style="margin:0; display:inline">⌨️ Digitação</h2></summary>
+      <label class="field">Dificuldade das frases</label>
+      <select class="text" id="set-difficulty">
+        <option value="facil">Fácil</option>
+        <option value="medio">Médio</option>
+        <option value="dificil">Difícil</option>
+      </select>
+      <details class="help-note">
+        <summary>Qual a diferença?</summary>
+        <p class="small muted">Fácil: frases curtas e simples · Médio: frases do dia a dia · Difícil: frases longas e palavras menos comuns.</p>
+      </details>
+      <h3 style="margin-top:18px">Modo Hardcore</h3>
+      <p class="muted">Sem apagar, tela balançando — desativa com 3 frases perfeitas seguidas.</p>
       <div class="row" style="margin-top:10px">
         <button class="btn ghost" id="btn-hardcore">Ativar modo Hardcore</button>
+        <button class="btn ghost small" data-view="help" type="button">Ver regras em Como Jogar</button>
         <span class="small muted" id="hardcore-status"></span>
       </div>
-    </div>
-    <details class="card">
-      <summary><h2 style="margin:0; display:inline">Teclado do celular — sugestões e autocorreção</h2></summary>
-      <p class="muted">O jogo aceita uma letra por vez: sugestões do teclado, autocompletar e texto colado são recusados. Para digitar sem interferência, desligue as sugestões e a correção automática do teclado:</p>
-      <p><b>Gboard:</b> abra as Configurações do Gboard → Correção de texto → desligue "Mostrar sugestões" e "Correção automática".</p>
-      <p><b>Samsung:</b> abra Configurações → Gerenciamento geral → Teclado Samsung → Previsão de texto → desligue.</p>
+      <details class="help-note">
+        <summary>Teclado do celular — sugestões e autocorreção</summary>
+        <p class="small muted">O jogo aceita uma letra por vez: sugestões do teclado, autocompletar e texto colado são recusados. Para digitar sem interferência, desligue as sugestões e a correção automática do teclado:</p>
+        <p class="small"><b>Gboard:</b> abra as Configurações do Gboard → Correção de texto → desligue "Mostrar sugestões" e "Correção automática".</p>
+        <p class="small"><b>Samsung:</b> abra Configurações → Gerenciamento geral → Teclado Samsung → Previsão de texto → desligue.</p>
+      </details>
+    </details>
+    <details class="card settings-group">
+      <summary><h2 style="margin:0; display:inline">👤 Conta</h2></summary>
+      <p class="muted">Sua conta, seu progresso e sua senha ficam na tela Conta.</p>
+      <div class="row">
+        <button class="btn ghost small" data-view="account" type="button">Ver sua conta</button>
+      </div>
     </details>
     <div class="card">
       <h2 style="margin-top:0">Herói — Loja</h2>
-      <p class="muted">Use o ouro ganho nas batalhas da Aventura RPG. Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida e poção grande, 60, entre as lutas.</p>
       <div id="shop"></div>
     </div>
   </section>
@@ -448,7 +465,7 @@
 <div class="modal-bg" id="shop-modal">
   <div class="modal shop-modal">
     <h2 style="margin-top:0">🛒 Loja do herói</h2>
-    <p class="small muted">Arma aumenta o dano por letra; armadura reduz o dano do monstro; poção recupera 30 de vida e poção grande, 60, entre as lutas.</p>
+    <p class="small muted">Compre com o ouro ganho nas batalhas da Aventura RPG.</p>
     <div id="shop-modal-body"><p class="muted">Carregando a loja…</p></div>
     <div class="row" style="margin-top:16px">
       <button class="btn ghost" id="shop-modal-close" type="button">Fechar</button>
@@ -456,7 +473,7 @@
   </div>
 </div>
 
-<div id="toast" role="status" style="display:none; position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:1000; background:var(--accent, #a9d6e5); color:var(--on-accent, #0b1c26); padding:10px 18px; border-radius:24px; font-weight:600; box-shadow:0 4px 16px rgba(0,0,0,0.35); max-width:90vw; text-align:center;"></div>
+<div id="toast" role="status" style="display:none"></div>
 <script src="/phrases.js"></script>
 <script src="/app.js"></script>
 </body>

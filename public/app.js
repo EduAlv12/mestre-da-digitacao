@@ -8,15 +8,15 @@ const $$ = (s) => Array.from(document.querySelectorAll(s));
 const MOBILE_AVG_PPM = 38;
 
 const MODES = [
-  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", icon: "⌨️", stars: 1, group: "treino", goal: "Digite uma frase completa com calma.", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
-  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", icon: "⏱️", stars: 2, group: "rapido", goal: "Digite o máximo de frases em 60 segundos.", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
-  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, group: "rapido", goal: "Aqueça os dedos em 30 segundos.", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
-  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, group: "rapido", goal: "Digite cada palavra antes que ela caia.", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
-  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, group: "aventura", goal: "Um texto por dia, valendo de 30 a 60 XP — mais bônus pela sequência de dias.", desc: "Um texto por dia, valendo de 30 a 60 XP, mais um bônus que cresce com sua sequência de dias seguidos. Só pode ser feito uma vez por dia." },
-  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 mundos · 12 monstros", icon: "⚔️", stars: 3, group: "aventura", goal: "Derrote monstros digitando: cada letra é um ataque.", desc: "Três mundos no mapa da aventura: cada letra certa ataca, cada erro sofre contra-ataque." },
-  { id: "ondas", name: "Ondas Infinitas", diff: "Difícil", info: "Sem fim · cada onda mais forte", icon: "🌊", stars: 3, group: "aventura", goal: "Monstros sem fim, cada onda mais forte.", desc: "Monstros sem fim, um atrás do outro, cada onda mais forte. Quanto tempo você aguenta?", hiddenFromHome: true },
-  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, group: "treino", goal: "Pratique as letras que você mais erra.", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
-  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, group: "treino", goal: "Códigos, valores e datas com segurança.", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
+  { id: "classico", name: "Clássico", diff: "Fácil", info: "1 frase", icon: "⌨️", stars: 1, group: "treino", goal: "Uma frase com calma.", desc: "Digite uma frase completa com calma. Ideal para começar e medir sua precisão." },
+  { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", icon: "⏱️", stars: 2, group: "rapido", goal: "O máximo de frases em 60 s.", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
+  { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, group: "rapido", goal: "Aqueça os dedos em 30 s.", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
+  { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, group: "rapido", goal: "Digite antes que a palavra caia.", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
+  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, group: "aventura", goal: "Um texto por dia, valendo XP.", desc: "Um texto por dia, valendo de 30 a 60 XP, mais um bônus que cresce com sua sequência de dias seguidos. Só pode ser feito uma vez por dia." },
+  { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 mundos · 12 monstros", icon: "⚔️", stars: 3, group: "aventura", goal: "Cada letra é um ataque.", desc: "Três mundos no mapa da aventura: cada letra certa ataca, cada erro sofre contra-ataque." },
+  { id: "ondas", name: "Ondas Infinitas", diff: "Difícil", info: "Sem fim · cada onda mais forte", icon: "🌊", stars: 3, group: "aventura", goal: "Ondas sem fim, cada vez mais fortes.", desc: "Monstros sem fim, um atrás do outro, cada onda mais forte. Quanto tempo você aguenta?", hiddenFromHome: true },
+  { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, group: "treino", goal: "Pratique as letras que mais erra.", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
+  { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, group: "treino", goal: "Códigos, valores e datas.", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
 ];
 
 const DIFFICULTIES = [
@@ -94,6 +94,9 @@ function addHeroXp(hero, xp) {
 // que define qual dragão aparece — por isso o chefe é resolvido quando a
 // batalha do chefe começa, nunca depois dela.
 const WORLD_ORDER = ["caverna", "floresta", "castelo"];
+// Ícone do tema de cada mundo no cartão do mapa (só o cartão — os nós
+// continuam usando o emoji de cada monstro).
+const WORLD_ICONS = { caverna: "🕳️", floresta: "🌳", castelo: "🏰" };
 function worldById(id) { return (window.RPG_WORLDS || []).find((w) => w.id === id); }
 function getDestiny() {
   if (state.user && state.rpgDestiny) return state.rpgDestiny;
@@ -549,11 +552,11 @@ function guestUnclaimedErrorKeys() {
 // 3★: precisão ≥ 95% e PPM ≥ 50 · 2★: precisão ≥ 85% e PPM ≥ 30 · 1★: abaixo.
 // Na derrota da Aventura RPG não há estrelas (0), mesmo com boa precisão.
 function starCriteriaText() {
-  return "3★: precisão ≥ 95% e PPM ≥ 50 · 2★: precisão ≥ 85% e PPM ≥ 30 · 1★: abaixo disso";
+  return "3★: ≥ 95% e ≥ 50 PPM · 2★: ≥ 85% e ≥ 30 PPM · 1★: abaixo disso";
 }
 function starsExplanation(stars, acc, ppm, won) {
   if (won === false) return "Derrota: nenhuma estrela — vença os 4 monstros do mundo para ganhar estrelas.";
-  if (stars >= 3) return `3 estrelas! Você fez ${acc}% de precisão e ${ppm} PPM — acima dos mínimos.`;
+  if (stars >= 3) return "3 estrelas — acima dos mínimos!";
   if (stars === 2) {
     const falta = [];
     if (acc < 95) falta.push(`precisão ${acc}% (precisa de ≥ 95%)`);
@@ -565,9 +568,11 @@ function starsExplanation(stars, acc, ppm, won) {
   if (ppm < 30) falta.push(`${ppm} PPM (precisa de ≥ 30)`);
   return `1 estrela — para 2★ faltou: ${falta.join(" e ")}.`;
 }
+// Critério das estrelas numa ÚNICA linha curta: o critério + o que
+// faltou (ou o parabéns), sem o parágrafo explicativo de antes.
 function renderStarCriteria(el, stars, acc, ppm, won) {
   if (!el) return;
-  el.innerHTML = `<p class="small muted" style="margin-top:10px"><b>Como ganhar estrelas:</b> ${starCriteriaText()}</p><p class="small" style="margin-top:4px">${starsExplanation(stars, acc, ppm, won)}</p>`;
+  el.innerHTML = `<p class="small muted" style="margin-top:10px">⭐ ${starCriteriaText()} — ${starsExplanation(stars, acc, ppm, won)}</p>`;
 }
 function newAdventureId() {
   try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch { /* fallback abaixo */ }
@@ -588,6 +593,7 @@ const state = {
   rpgFinalBoss: null, // { id, name, hp, gold, xp, ending }
   bestWave: loadGuestBestWave(),
   mapWorld: "caverna", // mundo selecionado no mapa
+  mapSelectedMonster: null, // monstro tocado no mapa: só ele mostra os detalhes (vida, contra-ataque, recompensa)
   rpgRun: null, // jornada em andamento num mundo: { worldId, monsterIdx, adventureId, heroHp, defeated, ... }
 };
 
@@ -628,8 +634,8 @@ function updateHomeGuestNote() {
   const note = $("#home-guest-note");
   if (!note) return;
   note.textContent = state.user
-    ? `Logado como ${state.user.displayName || state.user.username} — seu progresso está salvo na sua conta e continua em qualquer aparelho.`
-    : "Uma partida curta de 30 segundos para aquecer os dedos. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.";
+    ? `Logado como ${state.user.displayName || state.user.username} — progresso salvo na conta.`
+    : "Seu progresso fica salvo neste aparelho.";
 }
 
 function applySettings() {
@@ -765,28 +771,28 @@ function startMode(m) {
   if (m.id === "rpg") showView("rpg-map"); else startGame(m.id);
 }
 function modeTileHtml(m, n) {
-  return `<div class="mode-top"><span class="mode-icon" aria-hidden="true">${m.icon}</span><span class="mode-level">Modo ${n}</span><span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span></div><h3>${m.name}</h3><p class="mode-goal">${m.goal || m.desc}</p><p class="mode-stars" aria-label="Dificuldade ${m.stars} de 3">${"★".repeat(m.stars)}${"☆".repeat(3 - m.stars)}</p><p class="mode-meta">${m.info}</p>`;
+  return `<div class="mode-top"><span class="mode-icon" aria-hidden="true">${m.icon}</span><span class="mode-level">Modo ${n}</span><span class="diff ${m.diff === "Difícil" ? "dificil" : ""}">${m.diff}</span></div><h3>${m.name}</h3><p class="mode-goal">${m.goal || m.desc}</p><div class="chips"><span class="chip">${m.info}</span><span class="chip chip-stars" aria-label="Dificuldade ${m.stars} de 3">${"★".repeat(m.stars)}${"☆".repeat(3 - m.stars)}</span></div>`;
 }
 function renderModeGrid() {
   const grid = $("#mode-grid");
   grid.innerHTML = "";
-  // Dificuldade das frases (visível no topo do menu de modos): muda o
-  // banco sorteado em todos os modos de frase e fica salva nas
-  // configurações — o mesmo controle existe em Configurações.
-  const diffCard = document.createElement("div");
-  diffCard.className = "card difficulty-card";
-  diffCard.innerHTML = `<h3 style="margin-top:0">🎚️ Dificuldade das frases</h3><p class="muted small" style="margin-bottom:10px">Fácil: frases curtas e simples · Médio: frases do dia a dia · Difícil: frases longas e palavras menos comuns.</p><div class="row" role="group" aria-label="Dificuldade das frases"></div>`;
-  const diffRow = diffCard.querySelector(".row");
+  // Dificuldade das frases (controle segmentado compacto no topo do menu
+  // de modos): muda o banco sorteado em todos os modos de frase e fica
+  // salva nas configurações — o mesmo controle existe em Configurações.
+  const diffBar = document.createElement("div");
+  diffBar.className = "difficulty-bar";
+  diffBar.innerHTML = `<span class="difficulty-label">🎚️ Dificuldade</span><div class="seg" role="group" aria-label="Dificuldade das frases"></div>`;
+  const diffRow = diffBar.querySelector(".seg");
   for (const d of DIFFICULTIES) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "btn small" + (state.settings.difficulty === d.id ? "" : " ghost");
+    b.className = "seg-btn" + (state.settings.difficulty === d.id ? " active" : "");
     b.textContent = d.name;
     b.setAttribute("aria-pressed", String(state.settings.difficulty === d.id));
     b.addEventListener("click", () => { setDifficulty(d.id); renderModeGrid(); });
     diffRow.appendChild(b);
   }
-  grid.appendChild(diffCard);
+  grid.appendChild(diffBar);
   const visible = MODES.filter((m) => !m.hiddenFromHome);
   const numOf = (m) => visible.indexOf(m) + 1;
   // Cartão-herói do modo recomendado: grande e diferente dos demais.
@@ -795,7 +801,7 @@ function renderModeGrid() {
     const hero = document.createElement("div");
     hero.className = "card mode-hero";
     hero.style.setProperty("--d", "0ms");
-    hero.innerHTML = `<span class="mode-hero-eyebrow">✨ Recomendado para começar</span><div class="mode-hero-body"><span class="mode-hero-icon" aria-hidden="true">${featured.icon}</span><div class="mode-hero-text"><span class="mode-level">Modo ${numOf(featured)}</span><h3>${featured.name}</h3><p class="mode-goal">${featured.goal || featured.desc}</p><p class="mode-stars" aria-label="Dificuldade ${featured.stars} de 3">${"★".repeat(featured.stars)}${"☆".repeat(3 - featured.stars)}</p><p class="mode-meta">${featured.info}</p></div></div>`;
+    hero.innerHTML = `<span class="mode-hero-eyebrow">✨ Recomendado para começar</span><div class="mode-hero-body"><span class="mode-hero-icon" aria-hidden="true">${featured.icon}</span><div class="mode-hero-text"><span class="mode-level">Modo ${numOf(featured)}</span><h3>${featured.name}</h3><p class="mode-goal">${featured.goal || featured.desc}</p><div class="chips"><span class="chip">${featured.info}</span><span class="chip chip-stars" aria-label="Dificuldade ${featured.stars} de 3">${"★".repeat(featured.stars)}${"☆".repeat(3 - featured.stars)}</span></div></div></div>`;
     const btn = document.createElement("button");
     btn.className = "btn";
     btn.textContent = "▶ Jogar agora";
@@ -812,7 +818,7 @@ function renderModeGrid() {
     if (!modes.length) continue;
     const section = document.createElement("section");
     section.className = "mode-group";
-    section.innerHTML = `<div class="mode-group-head"><span class="mode-group-icon" aria-hidden="true">${g.icon}</span><div><h3>${g.title}</h3><p class="muted small">${g.sub}</p></div></div>`;
+    section.innerHTML = `<div class="mode-group-head"><span class="mode-group-icon" aria-hidden="true">${g.icon}</span><h3>${g.title}</h3></div>`;
     const rail = document.createElement("div");
     rail.className = "mode-rail";
     for (const m of modes) {
@@ -850,44 +856,28 @@ function recordRowsHtml(records) {
   const rows = sorted.map(([m, v]) => `<div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border)"><span>${m === best[0] ? "🥇 " : ""}${modeNames[m] || m}</span><b>${v} PPM</b></div>`).join("");
   return rows + `<p class="small" style="margin-top:8px">Recorde geral: <b>${best[1]} PPM</b> — ${modeNames[best[0]] || best[0]}</p>`;
 }
-// Linhas fora do PPM na Início: melhor onda e Aventura RPG. Não entram no
-// "Recorde geral" (que só compara PPM) nem nas linhas por modo — ficam
-// depois delas, com formato próprio. A melhor onda continua aqui mesmo
-// agora que o modo Ondas Infinitas só vive dentro do RPG: uma linha de
-// recorde não é um cartão de modo.
-function homeExtraRecordRows() {
-  const rows = [];
-  const bw = state.user
-    ? Math.max(state.bestWave || 0, (state.progress && state.progress.rpgBestWave) || 0)
-    : getBestWave();
-  if (bw > 0) rows.push(`<div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border)"><span>🌊 Ondas Infinitas</span><b>melhor onda ${bw}</b></div>`);
-  let worlds = 0, kills = 0, rpgBest = 0;
-  if (state.user) {
-    const rw = (state.progress && state.progress.rpgWorlds) || {};
-    worlds = WORLD_ORDER.filter((id) => rw[id] && rw[id].completed).length;
-    kills = (state.progress && state.progress.rpgBattles) || 0;
-    rpgBest = ((state.progress && state.progress.records) || {}).rpg || 0;
-  } else {
-    const gw = loadGuestWorlds();
-    worlds = WORLD_ORDER.filter((id) => gw[id] && gw[id].completed).length;
-    kills = loadGuestRpgBattles();
-    rpgBest = computeGuestRecords().rpg || 0;
-  }
-  if (worlds > 0 || kills > 0 || rpgBest > 0) {
-    const parts = [];
-    if (kills > 0) parts.push(`${kills} ${kills === 1 ? "batalha vencida" : "batalhas vencidas"}`);
-    parts.push(`${worlds}/3 mundos concluídos`);
-    rows.push(`<div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border)"><span>⚔️ Aventura RPG</span><b>${parts.join(" · ")}</b></div>`);
-  }
-  return rows.join("");
-}
+// Faixa-resumo da Início: um item por fato — melhor PPM, melhor onda —
+// nada de lista de recordes por modo (isso vive no Progresso).
 function renderHomeRecords() {
-  const el = $("#home-records");
+  const el = $("#summary-records");
   if (!el) return;
   const records = state.user ? ((state.progress && state.progress.records) || {}) : computeGuestRecords();
-  const rows = Object.keys(records).length ? recordRowsHtml(records) : "";
-  const extra = homeExtraRecordRows();
-  el.innerHTML = rows + extra || "<p class='muted'>Nenhum recorde ainda — jogue uma partida!</p>";
+  const entries = Object.entries(records || {});
+  if (entries.length) {
+    const best = entries.slice().sort((a, b) => b[1] - a[1])[0];
+    const modeNames = Object.fromEntries(MODES.map((m) => [m.id, m.name]));
+    el.textContent = `🏆 ${best[1]} PPM — ${modeNames[best[0]] || best[0]}`;
+  } else {
+    el.textContent = "🏆 Sem recordes ainda";
+  }
+  const waveEl = $("#summary-wave");
+  if (waveEl) {
+    const bw = state.user
+      ? Math.max(state.bestWave || 0, (state.progress && state.progress.rpgBestWave) || 0)
+      : getBestWave();
+    waveEl.textContent = bw > 0 ? `🌊 Melhor onda ${bw}` : "";
+    waveEl.style.display = bw > 0 ? "" : "none";
+  }
 }
 
 function dailyText() {
@@ -928,7 +918,6 @@ function renderHomeDaily() {
   const played = isDailyDone();
   const status = $("#daily-status");
   const todayReward = dailyRewardFor(streakAfterToday(), 2);
-  const tomorrowReward = dailyRewardFor(streakAfterToday() + 1, 2);
   if (status) {
     if (played) {
       const best = state.user && state.daily && state.daily.best;
@@ -939,33 +928,26 @@ function renderHomeDaily() {
       status.textContent = `Prêmio de hoje (2★ ou mais): ${todayReward.xp} XP${todayReward.gold ? ` + ${todayReward.gold} 🪙` : ""}.`;
     }
   }
-  const streakLine = $("#daily-streak-line");
-  if (streakLine) {
-    streakLine.textContent = streak > 0
-      ? `🔥 Sequência de ${streak} ${streak === 1 ? "dia" : "dias"} — amanhã, mantendo a sequência, o prêmio será de ${tomorrowReward.xp} XP${tomorrowReward.gold ? ` + ${tomorrowReward.gold} 🪙` : ""}.`
-      : "🔥 Jogue hoje para começar sua sequência — cada dia seguido aumenta o prêmio do Desafio Diário.";
-  }
-  const homeStreak = $("#home-streak-line");
+  const homeStreak = $("#summary-streak");
   if (homeStreak) {
     homeStreak.textContent = streak > 0
-      ? `🔥 ${streak} ${streak === 1 ? "dia seguido" : "dias seguidos"} — não quebre a sequência!`
-      : "🔥 Nenhuma sequência ainda — jogue hoje para começar.";
+      ? `🔥 ${streak} ${streak === 1 ? "dia seguido" : "dias seguidos"}`
+      : "🔥 Comece hoje";
   }
   const goalCount = matchesTodayCount();
   const goalBar = $("#daily-goal-bar");
   if (goalBar) goalBar.style.width = Math.min(100, (goalCount / DAILY_GOAL_TARGET) * 100) + "%";
-  const goalLine = $("#daily-goal-line");
+  const goalLine = $("#summary-goal");
   if (goalLine) {
     goalLine.textContent = goalCount >= DAILY_GOAL_TARGET
-      ? `🎉 Meta de hoje cumprida: ${goalCount}/${DAILY_GOAL_TARGET} partidas! Volte amanhã para uma nova meta.`
-      : `Meta de hoje: jogue ${DAILY_GOAL_TARGET} partidas — ${goalCount}/${DAILY_GOAL_TARGET} concluídas.`;
+      ? "🎉 Meta cumprida"
+      : `🎯 Meta ${goalCount}/${DAILY_GOAL_TARGET}`;
   }
 }
 $("#btn-daily").addEventListener("click", () => startGame("diario"));
 $("#btn-start-now").addEventListener("click", () => startGame("rapida"));
 $("#btn-rpg-again").addEventListener("click", () => showView("rpg-map"));
 $("#btn-map-home").addEventListener("click", () => showView("home"));
-$("#btn-waves-start").addEventListener("click", () => startGame("ondas"));
 $("#btn-waves-start-top").addEventListener("click", () => startGame("ondas"));
 $("#btn-rpg-ranking").addEventListener("click", () => showView("ranking"));
 $("#btn-rpg-home").addEventListener("click", () => showView("home"));
@@ -973,7 +955,8 @@ $("#btn-rpg-home").addEventListener("click", () => showView("home"));
 // ---------- Mapa da Aventura RPG ----------
 // O mapa mostra a jornada: três mundos, o caminho de nós de cada mundo
 // (um nó por monstro/chefe), o herói avançando, nós concluídos, o atual
-// destacado e os bloqueados trancados. Tocar no nó atual começa a batalha.
+// destacado e os bloqueados trancados. Tocar num nó abre os detalhes dele;
+// tocar de novo no nó atual (ou no botão "Lutar" do detalhe) começa a batalha.
 async function ensureHeroItems() {
   if (!state.user) return;
   if (state.heroItems !== null) return;
@@ -1005,9 +988,12 @@ function worldCardEnemyHtml(worldId, e) {
   if (isFinalBossMonster(worldId, e)) return `<li class="boss-li"><span>👑 Chefe Final</span><span class="muted">o último guardião</span></li>`;
   return `<li class="${e.boss ? "boss-li" : ""}"><span>${e.boss ? "👑 " : ""}${displayMonsterName(worldId, e)}</span><span class="muted">${e.hp} de vida</span></li>`;
 }
+// Nome do monstro no nó do mapa — SÓ o nome. Vida, contra-ataque e
+// recompensa não aparecem mais no caminho: só no detalhe expansível do
+// nó tocado (ver renderRpgMap), para o mapa não despejar tudo de uma vez.
 function mapNodeEnemyDisplay(worldId, e) {
-  if (isFinalBossMonster(worldId, e)) return { name: "👑 Chefe Final", meta: "O último guardião do castelo" };
-  return { name: (e.boss ? "👑 " : "") + displayMonsterName(worldId, e), meta: `${e.hp} de vida · contra-ataque ${counterattackText(e.damage)}${e.boss ? " · CHEFE" : ""}` };
+  if (isFinalBossMonster(worldId, e)) return { name: "👑 Chefe Final" };
+  return { name: (e.boss ? "👑 " : "") + displayMonsterName(worldId, e) };
 }
 function renderRpgMap() {
   // Sem cartão de destino: o jogador nunca vê "seu caminho", batalhas
@@ -1019,6 +1005,7 @@ function renderRpgMap() {
   if (!worlds.find((x) => x.id === state.mapWorld && x.st.unlocked)) {
     const firstOpen = worlds.find((x) => x.st.unlocked && !x.st.completed) || worlds[worlds.length - 1];
     state.mapWorld = firstOpen.id;
+    state.mapSelectedMonster = null;
   }
   const cards = $("#world-cards");
   if (cards) {
@@ -1029,17 +1016,18 @@ function renderRpgMap() {
       div.style.setProperty("--world-color", w.colorDeep);
       const prev = WORLD_ORDER[WORLD_ORDER.indexOf(id) - 1];
       const prevName = prev ? worldById(prev).name : "";
-      const enemies = worldEnemies(id);
-      const rr = worldRewardRange(id);
+      // Cartão limpo: ícone do tema, nome, selo, UMA linha curta e o
+      // progresso. A lista de monstros com vida e a faixa de recompensa
+      // saíram daqui — os monstros aparecem no caminho abaixo, e os
+      // detalhes de cada um só no nó tocado.
       div.innerHTML = `
-        <div class="row" style="justify-content:space-between"><h3 style="margin:0">${w.name}</h3><span class="badge">${st.completed ? "✓ Concluído" : st.unlocked ? "Desbloqueado" : "🔒 Bloqueado"}</span></div>
-        <p class="world-story">${w.story}</p>
-        <ul class="world-enemies">${enemies.map((e) => worldCardEnemyHtml(id, e)).join("")}</ul>
-        <p class="small muted">Recompensa por monstro: ${rr.goldMin}–${rr.goldMax} 🪙 · ${rr.xpMin}–${rr.xpMax} XP do herói</p>
+        <div class="row" style="justify-content:space-between"><h3 style="margin:0">${WORLD_ICONS[id] || "🗺️"} ${w.name}</h3><span class="badge">${st.completed ? "✓ Concluído" : st.unlocked ? "Desbloqueado" : "🔒 Bloqueado"}</span></div>
+        <p class="world-story">${w.tagline || w.story}</p>
+        <p class="small muted" style="margin:0 0 10px">${st.completed ? "✓ 4/4 monstros derrotados" : `${st.progress}/4 monstros derrotados`}</p>
         ${st.unlocked ? "" : `<p class="small muted">🔒 Conclua <b>${prevName}</b> para desbloquear este mundo.</p>`}
-        <button class="btn small" style="width:100%; margin-top:8px" ${st.unlocked ? "" : "disabled"}>${state.mapWorld === id ? "📍 Mundo atual" : "Ver monstros"}</button>`;
+        <button class="btn small" style="width:100%; margin-top:8px" ${st.unlocked ? "" : "disabled"}>${state.mapWorld === id ? "📍 Mundo atual" : "Ver mapa"}</button>`;
       const btn = div.querySelector("button");
-      btn.addEventListener("click", () => { state.mapWorld = id; renderRpgMap(); document.getElementById("map-world-title").scrollIntoView({ behavior: "smooth", block: "start" }); });
+      btn.addEventListener("click", () => { state.mapWorld = id; state.mapSelectedMonster = null; renderRpgMap(); document.getElementById("map-world-title").scrollIntoView({ behavior: "smooth", block: "start" }); });
       cards.appendChild(div);
     }
   }
@@ -1048,7 +1036,7 @@ function renderRpgMap() {
   const title = $("#map-world-title");
   if (title) title.textContent = sel ? sel.name : "";
   const story = $("#map-world-story");
-  if (story) story.textContent = sel ? sel.story : "";
+  if (story) story.textContent = selSt.completed ? `${selSt.progress} de 4 monstros derrotados — mundo concluído!` : `${selSt.progress} de 4 monstros derrotados. Toque num monstro para ver os detalhes.`;
   const path = $("#rpg-map-path");
   if (path) {
     path.innerHTML = "";
@@ -1061,15 +1049,42 @@ function renderRpgMap() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "map-node" + (done ? " done" : "") + (current ? " current" : "") + (locked ? " locked" : "");
-      btn.disabled = !current;
+      btn.disabled = locked;
+      btn.setAttribute("aria-expanded", String(state.mapSelectedMonster === i));
       btn.innerHTML = `
         ${current ? `<span class="hero-token" title="Você está aqui" aria-label="Você está aqui">🧑 Você está aqui</span>` : ""}
         <span class="node-ico" aria-hidden="true">${done ? "💀" : e.emoji}</span>
-        <span class="node-info"><span class="node-name">${shown.name}</span><br><span class="node-meta">${shown.meta}</span></span>
+        <span class="node-info"><span class="node-name">${shown.name}</span></span>
         <span class="node-tag">${done ? "✓ Derrotado" : current ? "⚔️ Lutar" : locked ? "🔒" : ""}</span>`;
-      if (current) btn.addEventListener("click", () => startGame("rpg", { worldId: state.mapWorld, monsterIdx: i }));
+      // Tocar no nó abre os detalhes dele (vida, contra-ataque,
+      // recompensa); tocar DE NOVO no nó atual — ou no botão "Lutar" do
+      // detalhe — começa a batalha. Nós bloqueados não abrem nada.
+      btn.addEventListener("click", () => {
+        if (current && state.mapSelectedMonster === i) { startGame("rpg", { worldId: state.mapWorld, monsterIdx: i }); return; }
+        state.mapSelectedMonster = state.mapSelectedMonster === i ? null : i;
+        renderRpgMap();
+      });
       path.appendChild(btn);
     });
+    // Detalhe expansível: só o nó tocado mostra vida, contra-ataque e
+    // recompensa — os outros nós ficam só com o nome.
+    const selIdx = state.mapSelectedMonster;
+    if (typeof selIdx === "number" && selIdx >= 0 && selIdx < enemies.length) {
+      const e = enemies[selIdx];
+      const done = selIdx < selSt.progress;
+      const current = selSt.unlocked && selIdx === selSt.progress && !selSt.completed;
+      const rw = worldKillReward(state.mapWorld, selIdx + 1);
+      const detail = document.createElement("div");
+      detail.className = "card map-node-detail";
+      detail.innerHTML = `
+        <div class="row" style="justify-content:space-between; align-items:center"><b>${e.emoji} ${displayMonsterName(state.mapWorld, e)}</b><span class="badge">${done ? "✓ Derrotado" : current ? "Próximo" : "🔒 Bloqueado"}</span></div>
+        <p class="small muted" style="margin:8px 0 0">Vida ${e.hp} · contra-ataque ${counterattackText(e.damage)}</p>
+        <p class="small muted" style="margin:4px 0 0">Recompensa: +${rw.gold} 🪙 · +${rw.xp} XP do herói</p>
+        ${current ? `<button class="btn small" id="map-detail-fight" style="margin-top:10px; width:100%">⚔️ Lutar</button>` : ""}`;
+      path.appendChild(detail);
+      const fightBtn = detail.querySelector("#map-detail-fight");
+      if (fightBtn) fightBtn.addEventListener("click", () => startGame("rpg", { worldId: state.mapWorld, monsterIdx: selIdx }));
+    }
     if (selSt.completed) {
       const done = document.createElement("p");
       done.className = "small muted";
@@ -1115,11 +1130,9 @@ function renderRpgMap() {
       path.appendChild(replay);
     }
   }
-  const wb = $("#waves-best");
   const wbt = $("#waves-best-top");
   const bw = getBestWave();
-  if (wb) wb.textContent = bw > 0 ? `Sua melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
-  if (wbt) wbt.textContent = bw > 0 ? `Sua melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
+  if (wbt) wbt.textContent = bw > 0 ? `Melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
 }
 
 // ---------- usuário / conta ----------
@@ -1307,24 +1320,23 @@ async function renderAccountArea() {
   if (pwOk) pwOk.textContent = "";
 
   if (!state.user) {
-    el.innerHTML = `<p>Você está jogando como <b>convidado</b>. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.</p><div class="row" style="margin-top:10px"><button class="btn small" id="btn-open-auth">Entrar / Criar conta</button></div>`;
+    el.innerHTML = `<p>Olá! Você joga como <b>convidado</b> — seu progresso está salvo neste aparelho.</p><div class="row" style="margin-top:10px"><button class="btn small" id="btn-open-auth">Entrar / Criar conta</button></div>`;
     const b = $("#btn-open-auth");
     if (b) b.addEventListener("click", () => openAuth("login"));
     const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
     const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
     const ga = loadGuestAccount();
     if (summaryEl) summaryEl.innerHTML = `<div class="stats">
-      <div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div>
-      <div class="stat"><b>${best}</b><span>Melhor PPM</span></div>
       <div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div>
-      <div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div></div>
-      <p class="small muted">Crie uma conta para guardar esse progresso e continuar em qualquer aparelho.</p>`;
+      <div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div>
+      <div class="stat"><b>${best}</b><span>Melhor PPM</span></div>
+      <div class="stat"><b>${guest.length}</b><span>Partidas</span></div></div>`;
     if (pwCard) pwCard.hidden = true;
     if (delCard) delCard.hidden = true;
     return;
   }
 
-  el.innerHTML = `<p>Logado como <b>${state.user.displayName || state.user.username}</b>${state.user.displayName ? ` (${state.user.username})` : ""}. Seu progresso fica salvo na conta e continua em qualquer aparelho.</p>
+  el.innerHTML = `<p>Olá, <b>${state.user.displayName || state.user.username}</b>!</p>
     <div class="row" style="margin-top:10px"><button class="btn ghost small" id="btn-account-logout">Sair</button></div>`;
   const out = $("#btn-account-logout");
   if (out) out.addEventListener("click", () => doLogout());
@@ -1332,20 +1344,12 @@ async function renderAccountArea() {
   let p = state.progress;
   if (!p) { try { p = state.progress = await api("/api/progress"); } catch { p = null; } }
   if (summaryEl) {
-    // As duas progressões aparecem juntas e com nomes distintos, para nunca
-    // se contradizerem: "XP da conta" é o XP das partidas (o que sobe o
-    // nível da conta); "XP do herói" é o XP de RPG por monstro derrotado
-    // (o que sobe o nível do herói). Ex.: vitória no RPG dá +180 XP do
-    // herói (45+60+75, herói Nível 2) e +95 XP da conta (conta Nível 1).
+    // Resumo curto: o detalhe completo (herói, ouro, partidas) fica no Progresso.
     summaryEl.innerHTML = p ? `<div class="stats">
       <div class="stat"><b>${p.level}</b><span>Nível da conta</span></div>
       <div class="stat"><b>${p.xp}</b><span>XP da conta</span></div>
-      <div class="stat"><b>${p.heroLevel ?? 1}</b><span>Nível do herói</span></div>
-      <div class="stat"><b>${p.heroXp ?? 0}/${heroLevelNeed(p.heroLevel ?? 1)}</b><span>XP do herói</span></div>
-      <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
       <div class="stat"><b>${p.bestPpm}</b><span>Melhor PPM</span></div>
-      <div class="stat"><b>${p.streakDays} 🔥</b><span>${p.streakDays === 1 ? "Dia seguido" : "Dias seguidos"}</span></div>
-      <div class="stat"><b>${p.gold} 🪙</b><span>Ouro</span></div></div>`
+      <div class="stat"><b>${p.streakDays} 🔥</b><span>${p.streakDays === 1 ? "Dia seguido" : "Dias seguidos"}</span></div></div>`
       : "<p class='muted'>Não foi possível carregar seu progresso agora.</p>";
   }
   if (pwCard) pwCard.hidden = false;
@@ -1412,7 +1416,7 @@ const game = {
   firstKeyAt: 0, lastKeyAt: 0, idleMs: 0, // PPM ativo: instantes da 1ª/última tecla e pausas longas somadas
   timerId: null, rafId: null,
   phrasesDone: 0, phraseHadError: false,
-  inputLocked: false, // trava de entrada: true durante a transição de onda — nenhuma tecla vale até a próxima onda estar ativa
+  inputLocked: false, // trava de entrada: true antes da contagem, no portão entre ondas e na recompensa — nenhuma tecla vale até a próxima batalha estar ativa
   phraseGen: 0, // geração da frase atual: composições da frase anterior não valem
   composeGen: -1, // geração da frase em que a composição atual começou
   rpg: null, falling: null, duration: 0,
@@ -1626,18 +1630,15 @@ function clearCapture() {
   game.prevValue = "";
 }
 
-// ---------- trava de entrada com janela de drenagem (vazamento entre ondas) ----------
-// Causa raiz (3ª tentativa): a trava antiga soltava 50 ms depois de
-// input.focus(). No celular, o foco é justamente o que faz o teclado (IME)
-// re-entregar o texto guardado nele durante a transição — e essa entrega
-// chega 100–500 ms depois, ou seja, DEPOIS da trava já solta. Pior: uma
-// entrada drenada durante a trava não adiava nada, então a rajada do IME
-// caía aos poucos — a primeira letra era drenada e as seguintes vazavam
-// para a frase nova (o "O" vermelho e os 14 erros falsos da onda 2).
-// Agora a liberação NÃO é por tempo fixo: a trava só solta depois de um
-// período SEM nenhuma entrada (250 ms de silêncio), e cada entrada drenada
-// reinicia esse período — até um teto de 1 s, para a trava nunca ficar
-// presa se o jogador continuar digitando sem parar. O `token` invalida
+// ---------- trava de entrada com janela de drenagem ----------
+// Usada no começo da partida e na recompensa da campanha: a liberação NÃO
+// é por tempo fixo — a trava só solta depois de um período SEM nenhuma
+// entrada (300 ms de silêncio), e cada entrada drenada reinicia esse
+// período, até um teto de 1 s. As ONDAS não usam mais este mecanismo: a
+// 3ª tentativa (drenagem) falhou ao vivo três vezes, de forma intermitente
+// — por isso as ondas usam agora o PORTÃO (showWaveGate/startNextWave),
+// que só avança com um toque explícito do jogador e solta a trava direto
+// no fim da contagem, sem janela de tempo. O `token` invalida
 // temporizadores de transições antigas; a geração da frase invalida
 // composições (acentos) que começaram na frase anterior.
 const DRAIN_QUIET_MS = 300; // silêncio sem entrada antes de soltar a trava (rajadas do IME chegam com intervalos de poucos ms; 300 ms dá margem folgada)
@@ -1662,10 +1663,23 @@ function armInputUnlock(fresh) {
 function noteStaleInput() {
   // Entrada que chegou com a trava ligada (tecla, `input` ou composição
   // do IME): drena o campo e adia a liberação — a rajada do IME só
-  // termina quando há silêncio. Depois do teto, não adia mais.
+  // termina quando há silêncio. Depois do teto, não adia mais. Com a
+  // recompensa/portão na tela (waitingReward), NUNCA adia: a liberação
+  // ali não é por drenagem, e um temporizador rearmado aqui poderia
+  // disparar no meio da pré-partida seguinte e soltar a trava antes da
+  // contagem — ver cancelPendingInputUnlock.
   if (!game.inputLocked) return;
   clearCapture();
-  if (Date.now() < inputUnlockDeadline) armInputUnlock(false);
+  if (Date.now() < inputUnlockDeadline && !(game.rpg && game.rpg.waitingReward)) armInputUnlock(false);
+}
+// Cancela qualquer liberação por drenagem pendente e invalida seu token:
+// usado ao erguer o portão da onda e ao avançar para a próxima onda, para
+// nenhum temporizador antigo soltar a trava no meio do portão ou da
+// pré-partida seguinte. A trava só solta depois, direto, no fim da
+// contagem da próxima onda (showPrematch com unlockDirect).
+function cancelPendingInputUnlock() {
+  if (inputUnlockTimer) { clearTimeout(inputUnlockTimer); inputUnlockTimer = null; }
+  inputUnlockToken++;
 }
 
 // Dica "toque na frase e comece a digitar": aparece no início da partida
@@ -1754,7 +1768,7 @@ async function startGame(mode, opts) {
   document.body.classList.toggle("rpg-battle", mode === "rpg" || mode === "ondas");
   showPrematch(mode);
 }
-function showPrematch(mode) {
+function showPrematch(mode, opts) {
   const box = $("#prematch");
   const btn = $("#btn-start-match");
   if (!box || !btn) return;
@@ -1767,14 +1781,28 @@ function showPrematch(mode) {
     box.hidden = true;
     runCountdown(MODES.find((m) => m.id === mode).name, () => {
       game.running = true;
-      resetTimer(); // partida nova: o contador começa do zero aqui — e só aqui
+      // Partida nova: o contador começa do zero aqui — e só aqui. Na
+      // continuação de uma onda (opts.keepTimer) o tempo total NÃO zera:
+      // só retoma do ponto congelado no portão da onda.
+      if (opts && opts.keepTimer) resumeTimer(); else resetTimer();
       if (mode === "caindo") initFalling();
+      // O intervalo antigo pode ainda estar vivo (o portão entre ondas não
+      // para a partida): limpa antes de criar o novo, para não acumular um
+      // tick por onda.
+      clearInterval(game.timerId);
       game.timerId = setInterval(tick, 200);
       showTypeHint(); // a dica "toque na frase" só vale com a partida rolando
       setTimeout(() => input.focus(), 50);
-      // A trava começa ligada em startGame (e na transição de onda/monstro):
-      // só solta depois de um período sem entrada — ver armInputUnlock.
-      if (game.inputLocked) armInputUnlock(true);
+      // A trava começa ligada em startGame: só solta depois de um período
+      // sem entrada — ver armInputUnlock. Na continuação de uma onda
+      // (opts.unlockDirect) ela solta AQUI, direto, sem drenagem: o
+      // portão da onda já segurou a entrada por segundos (toque em
+      // Continuar + toque em Iniciar + contagem), então não há mais texto
+      // guardado no IME para vazar — ver showWaveGate/startNextWave.
+      if (game.inputLocked) {
+        if (opts && opts.unlockDirect) { clearCapture(); game.inputLocked = false; }
+        else armInputUnlock(true);
+      }
     });
   };
 }
@@ -2162,9 +2190,9 @@ async function onPhraseComplete() {
   if (game.mode === "rpg" || game.mode === "ondas") {
     if (game.rpg && game.rpg.monsterHp <= 0) return; // a recompensa já trata
     if (game.rpg && !game.rpg.waitingReward) {
-      // Bônus por completar a frase: golpe extra que cresce com o nível da arma.
-      const w = state.hero ? state.hero.weaponLevel : 0;
-      const bonus = 5 + w * 5;
+      // Bônus por completar a frase: golpe extra fixo de 5 de dano — não
+      // cresce com a arma, para não inflar o dano por frase do herói equipado.
+      const bonus = 5;
       game.rpg.monsterHp = Math.max(0, game.rpg.monsterHp - bonus);
       game.rpg.damageDealt += bonus;
       game.rpg.killDamage += bonus;
@@ -2250,10 +2278,15 @@ function maxHeroHp() {
   const lvl = state.hero && state.hero.heroLevel ? state.hero.heroLevel : 1;
   return 100 + (lvl - 1) * 4 + (equippedBonuses().maxLifeBonus || 0);
 }
-function critMultiplier() { const w = state.hero ? state.hero.weaponLevel : 0; return 2 + w * 0.5; }
+// Crítico: 1,5× fixo a cada 12 acertos seguidos — não cresce com a arma,
+// para o dano por frase não explodir com o equipamento (ver heroDamage).
+function critMultiplier() { return 1.5; }
+// Dano por letra: 6 de base + 1 por nível da arma + bônus da arma de saque
+// (até +6). A arma cresce devagar de propósito: com +3 por nível, um herói
+// equipado matava um monstro do mundo 1 numa só frase.
 function heroDamage() {
   const w = state.hero ? state.hero.weaponLevel : 0;
-  return 6 + w * 3 + (equippedBonuses().weaponDamage || 0);
+  return 6 + w + (equippedBonuses().weaponDamage || 0);
 }
 // Contra-ataque EFETIVO de um monstro: o dano base menos a armadura do
 // herói (−1 por nível) e a redução dos itens equipados. É o valor que o
@@ -2298,7 +2331,14 @@ function initRpg(worldId, monsterIdx) {
     // Dano causado por cada letra da frase atual (índice → dano aplicado e
     // se foi crítico): permite desfazer exatamente o dano ao apagar a letra.
     charDamage: [], charCrit: [],
-    speech: pick((speechLines && speechLines.length ? speechLines : ["Vou acabar com você!"])),
+    // Fala do monstro (provocação): começa VAZIA — ela só aparece depois
+    // de um erro real (ver showMonsterTaunt, chamada no contra-ataque).
+    // Antes, uma fala sorteada aqui aparecia no início da batalha mesmo
+    // com 0 erros ("Auuuu! A floresta inteira ouviu seu erro!"). As falas
+    // possíveis ficam em tauntLines (com o override neutro do chefe final,
+    // para as falas da variante não denunciarem o destino do jogador).
+    tauntLines: (speechLines && speechLines.length ? speechLines : ["Vou acabar com você!"]),
+    speech: "",
     // Conduta DESTA batalha (vai para /api/rpg/reward e decide o destino).
     minLifeFrac: 1, battleCorrect: 0, battleErrors: 0, killErrors: 0,
     // Habilidades em batalha (efeitos só do cliente; recargas por tempo).
@@ -2316,7 +2356,20 @@ function monster() {
   if (r.waveMode) return r.monster;
   return r.enemies[r.monsterIdx];
 }
-function monsterTaunt() { const r = game.rpg; return (r && r.speech) || "Vou acabar com você!"; }
+function monsterTaunt() { const r = game.rpg; return (r && r.speech) || ""; }
+// Provocação do monstro: SÓ depois de um erro real. Chamada no
+// contra-ataque (monsterCounterattack), que só roda quando o jogador erra
+// uma letra no RPG/ondas — nunca no início da batalha ou da onda, nunca
+// com 0 erros. Sorteia uma fala das tauntLines do monstro atual e mostra
+// o balão (#rpg-speech), que começa escondido (ver renderRpgPanel).
+function showMonsterTaunt() {
+  const r = game.rpg;
+  if (!r) return;
+  const lines = (r.tauntLines && r.tauntLines.length ? r.tauntLines : ["Vou acabar com você!"]);
+  r.speech = pick(lines);
+  const el = document.getElementById("rpg-speech");
+  if (el) { el.textContent = r.speech; el.hidden = false; }
+}
 // Reação visível a cada golpe: pisca/treme (hit) ou investida (lunge) no
 // contêiner do monstro. A classe é removida quando a animação termina (com
 // um prazo de segurança, porque com movimento reduzido não há animationend
@@ -2384,6 +2437,9 @@ function heroAttack(charIndex) {
 }
 function monsterCounterattack() {
   if (!game.running || !game.rpg || game.rpg.waitingReward) return;
+  // O erro já aconteceu (esta função só é chamada quando o jogador erra
+  // uma letra no RPG/ondas): o monstro provoca AGORA — nunca antes.
+  showMonsterTaunt();
   game.rpg.combo = 0;
   // Escudo: bloqueia o próximo contra-ataque (e se consome).
   if (game.rpg.shield) {
@@ -2450,8 +2506,10 @@ function renderRpgPanel() {
       }).join(`<span class="rpg-marker-sep">›</span>`)}</div>`;
   // A fala do chefe final nunca aparece na arena: a fala da variante
   // denuncia como o jogador chegou até ele ("o final verdadeiro espera",
-  // "você chegou arrastando-se…"). Os outros chefes mantêm a fala.
-  const bossLine = m.boss && m.bossLine && !isFinalBossMonster(r.worldId, m) ? `<div class="rpg-boss-line">${m.bossLine}</div>` : "";
+  // "você chegou arrastando-se…"). Os outros monstros falam SÓ pela
+  // provocação curta (#rpg-speech) — a fala longa do chefe (bossLine)
+  // saiu da arena para o cartão do inimigo ficar mínimo: nome, vida,
+  // uma linha curta. As regras vivem em "Como Jogar", não aqui.
   const skills = (window.RPG_SKILLS || []).map((s) => {
     const heroLevel = hero.heroLevel || 1;
     const locked = heroLevel < s.level;
@@ -2465,10 +2523,9 @@ function renderRpgPanel() {
   p.innerHTML = `
     <div class="rpg-arena card rpg-enemy-card">
       ${markers}
-      ${bossLine}
       <div class="rpg-monster-side">
         <div class="rpg-monster-model idle${m.boss ? " boss" : ""}" aria-hidden="true">${model || `<span class="mm mm-emoji">${m.emoji}</span>`}</div>
-        <div class="rpg-speech" id="rpg-speech">${monsterTaunt()}</div>
+        <div class="rpg-speech" id="rpg-speech"${monsterTaunt() ? "" : " hidden"}>${monsterTaunt()}</div>
         <div class="rpg-monster-name"><b>${displayMonsterName(r.worldId, m)}</b> <span class="muted small">${r.waveMode ? `Onda ${r.wave}` : (m.boss ? "👑 Chefe" : `Monstro ${r.monsterIdx + 1} de 4`) + (w ? ` · ${w.name}` : "")}</span> <span id="rpg-fury"></span></div>
         <div class="hpbar"><i id="rpg-monster-hp-fill"></i></div>
         <div class="small" id="rpg-monster-hp-text"></div>
@@ -2532,7 +2589,10 @@ function updateRpgPanel() {
   const furyWrap = $("#rpg-fury-wrap");
   if (furyWrap) furyWrap.classList.toggle("fury-active", furyActive);
   setWidth("rpg-fury-fill", furyPct);
-  setText("rpg-fury-text", furyActive ? "🔥 FÚRIA ATIVA — +50% de dano por letra!" : `Fúria ${furyPct}% — enche a cada acerto; ativa com a vida abaixo de 25%`);
+  // Fúria em uma linha curta: só o número (ou o estado ativo). A regra
+  // ("enche a cada acerto; ativa com a vida abaixo de 25%") vive em
+  // "Como Jogar", não na arena.
+  setText("rpg-fury-text", furyActive ? "🔥 FÚRIA ATIVA — +50% de dano por letra!" : `Fúria ${furyPct}%`);
   // Habilidades: tempo de recarga visível no botão; travadas mostram o nível.
   const now = Date.now();
   const heroLevel = hero.heroLevel || 1;
@@ -2559,7 +2619,9 @@ function updateRpgPanel() {
     b.classList.toggle("active-skill", (skill.id === "duplo" && r.doubleLeft > 0) || (skill.id === "escudo" && r.shield));
   });
   setText("rpg-skill-status", active.join(" · "));
-  setText("rpg-damage-info", `Dano por letra: ${heroDamage()}${r.heroHp < maxHeroHp() * 0.25 ? " (🔥 Fúria: +" + Math.round(heroDamage() * 0.5) + ")" : ""} · Crítico: ${critMultiplier()}× a cada 12 acertos seguidos · Completar a frase: +${5 + (hero.weaponLevel || 0) * 5} de dano`);
+  // Só o fato (dano por letra); as regras de crítico e do bônus por
+  // completar a frase vivem em "Como Jogar", não na arena.
+  setText("rpg-damage-info", `Dano por letra: ${heroDamage()}${r.heroHp < maxHeroHp() * 0.25 ? " (🔥 Fúria: +" + Math.round(heroDamage() * 0.5) + ")" : ""}`);
 }
 function updateRewardHeroDisplays() {
   const r = game.rpg;
@@ -2789,13 +2851,17 @@ async function onMonsterDefeated() {
       <h2>🎉 Monstro derrotado: ${displayMonsterName(r.worldId, m)}!</h2>
       ${leveledUp ? `<div class="levelup-banner"><div class="lvl-title">🎉 Nível UP! Herói Nv ${levelAfter}</div><div class="small">Sua vida máxima subiu de ${maxHpBefore} para ${maxHpAfter}!</div></div>` : ""}
       <div class="stats">
-        <div class="stat"><b>${kill.damage}</b><span>Dano nesta luta</span></div>
-        <div class="stat"><b>${kill.crits}</b><span>Críticos</span></div>
-        <div class="stat"><b>${kill.biggestCombo}</b><span>Maior combo</span></div>
-        <div class="stat"><b>${battleAcc}%</b><span>Precisão nesta luta</span></div>
         <div class="stat"><b>+${xp} XP</b><span>XP do herói</span></div>
         <div class="stat"><b>+${gold} 🪙</b><span>Ouro</span></div>
+        <div class="stat"><b>${battleAcc}%</b><span>Precisão nesta luta</span></div>
       </div>
+      <details class="res-details"><summary>Ver detalhes</summary>
+        <div class="stats">
+          <div class="stat"><b>${kill.damage}</b><span>Dano nesta luta</span></div>
+          <div class="stat"><b>${kill.crits}</b><span>Críticos</span></div>
+          <div class="stat"><b>${kill.biggestCombo}</b><span>Maior combo</span></div>
+        </div>
+      </details>
       ${loot ? `<p class="loot-line">🎁 Saque: <span class="loot-rarity-${String(loot.rarity).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}" style="color:${rarity ? rarity.color : "inherit"}">${loot.name} (${rarity ? rarity.label : loot.rarity})</span></p><p class="small muted">${lootBonusText(loot)} · veja no Inventário do herói, no Progresso.</p>` : ""}
       ${newAchievements.length ? `<p class="small" style="margin-top:8px">🏆 Conquista desbloqueada: ${newAchievements.map((a) => a.name || a).join(", ")}</p>` : ""}
       <div class="reward-hero">
@@ -2807,7 +2873,7 @@ async function onMonsterDefeated() {
       ${next ? `
       <div class="card rpg-next-card">
         <div class="rpg-medallion small" aria-hidden="true">${next.emoji}</div>
-        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${counterattackText(next.damage)}`}</div><div class="small muted">${nextIsFinal ? "" : (nextIsBoss && next.bossLine ? next.bossLine : (next.lines && next.lines[0]) || "")}</div></div>
+        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${counterattackText(next.damage)}`}</div></div>
       </div>` : `<p class="muted">Você venceu todos os monstros de ${world ? world.name : "este mundo"}!</p>`}
       <div class="row" style="justify-content:center; margin-top:12px">
         ${!last ? `<button class="btn" id="btn-continue">⚔️ Continuar batalhando</button>` : `<button class="btn" id="btn-continue">🏆 Ver resultado final</button>`}
@@ -2909,7 +2975,10 @@ function initWaves() {
     waitingReward: false,
     killDamage: 0, killCrits: 0, killBiggestCombo: 0, lastKill: null,
     adventureXp: 0, adventureGold: 0, charDamage: [], charCrit: [],
-    speech: pick((waveMonster(1).lines && waveMonster(1).lines.length ? waveMonster(1).lines : ["Vou acabar com você!"])),
+    // Provocação: começa vazia e só aparece depois de um erro real (ver
+    // showMonsterTaunt). As falas possíveis ficam em tauntLines.
+    tauntLines: (waveMonster(1).lines && waveMonster(1).lines.length ? waveMonster(1).lines : ["Vou acabar com você!"]),
+    speech: "",
     minLifeFrac: 1, battleCorrect: 0, battleErrors: 0, killErrors: 0,
     doubleLeft: 0, shield: false, cooldowns: {},
     // Fúria: 0–100, enche a cada acerto (ver heroAttack). O bônus de +50%
@@ -2922,26 +2991,37 @@ async function onWaveDefeated() {
   const r = game.rpg;
   if (!r || r.waitingReward) return;
   r.waitingReward = true;
-  // Trava de entrada DA ONDA (item 4): a partir daqui, e até a próxima onda
-  // estar ativa, nenhuma tecla vale — nem as digitadas no instante da
-  // morte, nem as que o teclado do celular entrega atrasadas ao recuperar
-  // o foco. O campo e todo o estado de digitação pendente são drenados
-  // agora; o `input` vazio impede que o IME restaure letras depois. A
-  // trava só solta no fim da transição (ver abaixo), depois da frase nova.
+  // PORTÃO DA ONDA (4ª tentativa — as três baseadas em tempo falharam ao
+  // vivo, de forma intermitente): a partir daqui, e até o fim da contagem
+  // da próxima onda, NENHUMA tecla vale, e NÃO há avanço automático. A
+  // próxima onda só começa quando o jogador toca em "Continuar" no
+  // interstitial (showWaveGate) e depois em "Iniciar" (showPrematch com
+  // unlockDirect). A trava fica ligada o tempo todo; qualquer liberação
+  // por drenagem pendente é cancelada e invalidada (nada pode soltar a
+  // trava no meio do portão). O campo é esvaziado, perde o foco e some da
+  // tela junto com a frase — sem campo focado, o teclado do celular nem
+  // tem onde entregar as letras digitadas no instante da morte.
   game.inputLocked = true;
+  cancelPendingInputUnlock();
   game.composing = false;
   game.paused = true;
   freezeTimer();
   playBattleSound("victory");
-  // Nada da frase pode sobrar no campo nem ficar focado na transição de
-  // onda: as letras digitadas enquanto o monstro morria seriam aplicadas
-  // à frase da próxima onda (vazamento entre ondas). Igual ao caminho da
-  // campanha (onMonsterDefeated): descarta a entrada pendente na hora da
-  // morte — tirar o foco também solta o teclado do celular, que senão
-  // poderia devolver as letras guardadas nele — e setPhrase() limpa de
-  // novo ao trocar a frase.
+  clearFocusDim(); // luta encerrada: a interface volta inteira
+  // Nada da frase pode sobrar no campo nem ficar focado no portão: as
+  // letras digitadas enquanto o monstro morria seriam aplicadas à frase
+  // da próxima onda (vazamento entre ondas). Igual ao caminho da campanha
+  // (onMonsterDefeated): descarta a entrada pendente na hora da morte —
+  // tirar o foco também solta o teclado do celular, que senão poderia
+  // devolver as letras guardadas nele — e setPhrase() limpa de novo ao
+  // trocar a frase.
+  phraseEl.style.display = "none";
+  input.style.display = "none";
   input.blur();
   clearCapture();
+  hideTypeHint();
+  const pauseBtn = $("#btn-pause");
+  if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausado"; }
   const wave = r.wave;
   r.monstersDefeated++;
   const modelEl = document.querySelector(".rpg-monster-model");
@@ -2971,30 +3051,76 @@ async function onWaveDefeated() {
     const ga = checkGuestWaveAchievements(state.bestWave);
     if (ga.length) showToast(`🏆 Conquista desbloqueada: ${ga.map((a) => a.name).join(", ")}`);
   }
+  // A tela do portão só aparece depois da animação de derrota (700 ms).
   await new Promise((res) => setTimeout(res, 700));
   if (!game.running || game.rpg !== r) return;
-  // Próxima onda: o herói continua com a vida que tem (+5 de fôlego).
+  // Fôlego de +5 de vida pela onda vencida (antes era dado na hora do
+  // avanço automático): entra agora, para o portão mostrar a vida real
+  // com que o herói vai para a próxima onda.
+  r.heroHp = Math.min(maxHeroHp(), r.heroHp + 5);
+  showWaveGate(r, wave);
+}
+// ---------- portão entre ondas (vazamento entre ondas, 4ª tentativa) ----------
+// Interstitial compacto no lugar da arena: onda vencida, vida do herói,
+// ondas vencidas e precisão da onda — e UM botão, "Continuar". Enquanto
+// ele está na tela, a frase e o campo de captura estão escondidos, o campo
+// está sem foco e a trava de entrada está ligada: qualquer tecla que chegue
+// (inclusive texto que o IME devolva atrasado) é drenada pelos handlers de
+// entrada e nunca rearma liberação nenhuma (ver noteStaleInput). A próxima
+// onda só existe depois do toque em Continuar — não há corrida aqui, porque
+// não há avanço automático nem liberação por tempo.
+function showWaveGate(r, wave) {
+  const p = $("#rpg-panel");
+  const hp = $("#rpg-hero-panel");
+  if (hp) hp.innerHTML = "";
+  const battleTotal = r.battleCorrect + r.battleErrors;
+  const battleAcc = battleTotal ? Math.round((r.battleCorrect / battleTotal) * 100) : 100;
+  p.innerHTML = `
+    <div class="card highlight" style="text-align:center">
+      <h2>🌊 Onda ${wave} vencida!</h2>
+      <div class="stats">
+        <div class="stat"><b>${r.heroHp}/${maxHeroHp()}</b><span>Sua vida</span></div>
+        <div class="stat"><b>${r.monstersDefeated}</b><span>Ondas vencidas</span></div>
+        <div class="stat"><b>${battleAcc}%</b><span>Precisão nesta onda</span></div>
+      </div>
+      <p class="muted">Respire — a próxima onda só começa quando você tocar em Continuar.</p>
+      <div class="row" style="justify-content:center; margin-top:12px">
+        <button class="btn" id="btn-wave-continue">🌊 Continuar — onda ${wave + 1}</button>
+      </div>
+    </div>`;
+  delete p.dataset.battleKey; // a arena é reconstruída na próxima onda
+  $("#btn-wave-continue").addEventListener("click", () => {
+    const btn = $("#btn-wave-continue");
+    if (!btn || btn.disabled) return; // segundo toque ignorado: uma só onda por toque
+    btn.disabled = true;
+    startNextWave(r);
+  });
+}
+// Avanço para a próxima onda, SÓ pelo toque em Continuar no portão: monta
+// o monstro da onda seguinte, mostra a arena e a frase nova e abre a
+// pré-partida (botão Iniciar + contagem 3-2-1, como no começo da partida).
+// O relógio total NÃO zera (keepTimer) e a trava só solta no fim da
+// contagem (unlockDirect) — nunca por drenagem. Os contadores de erro da
+// nova onda já foram zerados aqui, antes de qualquer tecla valer.
+function startNextWave(r) {
+  if (!game.running || game.rpg !== r) return;
+  cancelPendingInputUnlock();
   r.wave++;
   r.monster = waveMonster(r.wave);
   r.monsterHp = r.monster.hp;
-  r.heroHp = Math.min(maxHeroHp(), r.heroHp + 5);
-  r.speech = pick((r.monster.lines && r.monster.lines.length ? r.monster.lines : ["Vou acabar com você!"]));
+  r.tauntLines = (r.monster.lines && r.monster.lines.length ? r.monster.lines : ["Vou acabar com você!"]);
+  r.speech = ""; // nova onda, novo monstro: sem provocação até o primeiro erro
   r.combo = 0; r.killDamage = 0; r.killCrits = 0; r.killBiggestCombo = 0;
   r.minLifeFrac = 1; r.battleCorrect = 0; r.battleErrors = 0; r.killErrors = 0;
   r.waitingReward = false;
   game.paused = false;
   resumeTimer(); // retoma do ponto congelado — o tempo total da partida não zera entre ondas
-  showToast(`🌊 Onda ${wave} vencida! Próxima: onda ${r.wave}.`);
+  phraseEl.style.display = "block";
+  input.style.display = "block";
   renderRpgPanel();
   setPhrase(nextPhraseForMode());
-  input.focus();
-  // A trava NÃO solta por tempo fixo: solta só depois de um período sem
-  // nenhuma entrada (ver armInputUnlock) — o IME do celular devolve o
-  // texto guardado durante a transição bem depois dos 50 ms antigos, e
-  // cada letra drenada adia a liberação. Os contadores de erro da nova
-  // onda (battleErrors/killErrors) já foram zerados acima, antes de
-  // qualquer tecla valer.
-  armInputUnlock(true);
+  updateHud();
+  showPrematch("ondas", { keepTimer: true, unlockDirect: true });
 }
 // ---------- Loja do herói (compartilhada: Configurações, Início e recompensa) ----------
 function shopItemsHtml(h) {
@@ -3003,7 +3129,7 @@ function shopItemsHtml(h) {
   const wl = h.weaponLevel || 0, al = h.armorLevel || 0;
   return `
     <p>Seu ouro: <b class="shop-gold">${h.gold} 🪙</b> · Poções: <b>${h.potions}</b> · Poções grandes: <b>${h.bigPotions || 0}</b> · Arma: <b>nível ${wl}</b> · Armadura: <b>nível ${al}</b></p>
-    <div class="shop-item"><div><b>⚔️ Arma nível ${wl + 1}</b><div class="small muted">+3 de dano por letra · crítico mais forte (+0,5× por nível) · bônus maior ao completar frases (+5 por nível)</div></div><button class="btn small" data-buy="weapon" ${wl >= 4 || h.gold < (shop.weapon[wl] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.weapon, wl)}</button></div>
+    <div class="shop-item"><div><b>⚔️ Arma nível ${wl + 1}</b><div class="small muted">+1 de dano por letra</div></div><button class="btn small" data-buy="weapon" ${wl >= 4 || h.gold < (shop.weapon[wl] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.weapon, wl)}</button></div>
     <div class="shop-item"><div><b>🛡️ Armadura nível ${al + 1}</b><div class="small muted">Reduz o dano do contra-ataque do monstro em 1 por nível</div></div><button class="btn small" data-buy="armor" ${al >= 4 || h.gold < (shop.armor[al] ?? 9999) ? "disabled" : ""}>Comprar — ${cost(shop.armor, al)}</button></div>
     <div class="shop-item"><div><b>🧪 Poção</b><div class="small muted">Recupera 30 de vida entre as lutas</div></div><button class="btn small" data-buy="potion" ${h.gold < shop.potion ? "disabled" : ""}>Comprar — ${shop.potion} 🪙</button></div>
     <div class="shop-item"><div><b>🧪✨ Poção Grande</b><div class="small muted">Recupera 60 de vida entre as lutas</div></div><button class="btn small" data-buy="big_potion" ${h.gold < (shop.bigPotion ?? 55) ? "disabled" : ""}>Comprar — ${shop.bigPotion ?? 55} 🪙</button></div>
@@ -3321,7 +3447,7 @@ function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp, worldId, end
     : "Derrota — o monstro venceu desta vez";
   $("#rpg-end-sub").textContent = won
     ? (worldId === "castelo"
-      ? "Você derrotou o dragão e completou os três mundos. Seu herói fica com o ouro e o XP conquistados em cada batalha."
+      ? "Você venceu o chefe final e completou os três mundos. Seu herói fica com o ouro e o XP conquistados em cada batalha."
       : `Você venceu todos os monstros de ${worldName}. Seu herói fica com o ouro e o XP conquistados em cada batalha.`)
     : `Você derrotou ${defeated} de 4 monstros.${defeated > 0 ? " O ouro e o XP das batalhas vencidas continuam com o seu herói." : " Treine um pouco mais e tente de novo!"}`;
   const endEl = $("#rpg-end-ending");
@@ -3401,7 +3527,8 @@ async function renderProgress() {
     try { p = state.progress = await api("/api/progress"); } catch { /* mantém o cache */ }
   }
   if (!p) {
-    lead.textContent = "Você está jogando como convidado. Seu progresso está salvo neste aparelho. Crie uma conta para sincronizá-lo.";
+    lead.hidden = false;
+    lead.textContent = "Convidado — progresso salvo neste aparelho.";
     const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
     const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
     const ga = loadGuestAccount();
@@ -3411,20 +3538,20 @@ async function renderProgress() {
     // abandonadas no meio, que não geram resultado.
     const battles = loadGuestBattles();
     const streak = currentStreakDays();
-    stats.innerHTML = `<div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div><div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div>${streak > 0 ? `<div class="stat"><b>${streak} 🔥</b><span>Dias seguidos</span></div>` : ""}${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}`;
+    stats.innerHTML = `<div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div>${streak > 0 ? `<div class="stat"><b>${streak} 🔥</b><span>Dias seguidos</span></div>` : ""}${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}<div class="stat"><b>${guest.length}</b><span>Partidas</span></div>${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}`;
     $("#records").innerHTML = recordRowsHtml(computeGuestRecords());
     $("#error-keys").innerHTML = renderErrorBars(JSON.parse(localStorage.getItem("md_guest_keys") || "{}"));
     // Conquistas também valem para o convidado (guardadas neste aparelho e
     // transferidas para a conta no claim) — não ficam atrás de "crie uma conta".
     $("#achievements").innerHTML = allGuestAchievements().map((a) =>
-      `<div class="ach ${a.unlocked ? "unlocked" : "locked"}"><span class="ico">${ACH_ICONS[a.id] || "🏆"}</span><div><b>${a.name}</b><div class="small muted">${a.unlocked ? "Desbloqueada" : "Bloqueada"}</div></div></div>`).join("")
-      + "<p class='small muted' style='margin-top:8px'>Conquistas de convidado, guardadas neste aparelho — ao criar uma conta, elas passam para a conta.</p>";
+      `<div class="ach ${a.unlocked ? "unlocked" : "locked"}"><span class="ico">${ACH_ICONS[a.id] || "🏆"}</span><div><b>${a.name}</b><div class="small muted">${a.unlocked ? "Desbloqueada" : "Bloqueada"}</div></div></div>`).join("");
     drawChart(guest.map((r) => ({ ppm: r.ppm, date: r.date })));
     renderHeroSummary();
     renderHeroInventory();
     return;
   }
-  lead.textContent = `Nível da conta ${p.level} · ${p.xp} XP da conta · sequência de ${p.streakDays} ${p.streakDays === 1 ? "dia" : "dias"}.`;
+  // O resumo já está nos cartões acima; o texto repetido some.
+  lead.hidden = true;
   // "Partidas" são as corridas concluídas; "Batalhas de RPG" são os monstros
   // e as ondas derrotados — incluindo os de aventuras e corridas abandonadas
   // no meio, que não geram resultado.
@@ -3432,12 +3559,12 @@ async function renderProgress() {
   stats.innerHTML = `
     <div class="stat"><b>${p.level}</b><span>Nível da conta</span></div>
     <div class="stat"><b>${p.xp}</b><span>XP da conta</span></div>
-    <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
     <div class="stat"><b>${p.bestPpm}</b><span>Melhor PPM</span></div>
     <div class="stat"><b>${p.streakDays} 🔥</b><span>Dias seguidos</span></div>
+    ${typeof p.rpgBestWave === "number" && p.rpgBestWave > 0 ? `<div class="stat"><b>${p.rpgBestWave} 🌊</b><span>Melhor onda</span></div>` : ""}
+    <div class="stat"><b>${p.matches}</b><span>Partidas</span></div>
     <div class="stat"><b>${p.gold} 🪙</b><span>Ouro</span></div>
-    ${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}
-    ${typeof p.rpgBestWave === "number" && p.rpgBestWave > 0 ? `<div class="stat"><b>${p.rpgBestWave} 🌊</b><span>Melhor onda</span></div>` : ""}`;
+    ${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}`;
   $("#records").innerHTML = recordRowsHtml(p.records || {});
   $("#error-keys").innerHTML = renderErrorBars(p.errorKeys);
   $("#achievements").innerHTML = p.allAchievements.map((a) =>
@@ -3460,7 +3587,7 @@ async function renderHeroSummary(p) {
     <div class="stat"><b>${gh.gold} 🪙</b><span>Ouro</span></div>
     <div class="stat"><b>${gh.potions} 🧪</b><span>Poções</span></div>
     <div class="stat"><b>${gh.bigPotions || 0} 🧪✨</b><span>Poções grandes</span></div>
-  </div><p class="small muted">Herói de convidado, salvo neste aparelho. Crie uma conta para sincronizá-lo — e use a Loja do herói na tela inicial.</p>`;
+  </div>`;
     return;
   }
   let h = (p && p.hero) || null;
@@ -3493,7 +3620,7 @@ async function renderHeroInventory() {
   bindShopButtons(el);
 }
 function renderErrorBars(keys) {
-  const entries = Object.entries(keys).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const entries = Object.entries(keys).sort((a, b) => b[1] - a[1]).slice(0, 6);
   if (!entries.length) return "<p class='muted'>Nenhum erro registrado ainda — ótimo sinal!</p>";
   const max = entries[0][1];
   return entries.map(([k, v]) => `<div class="bar-row"><b>${k.toUpperCase()}</b><div class="track"><i style="width:${(v / max) * 100}%"></i></div><span>${v}×</span></div>`).join("");
@@ -3536,10 +3663,22 @@ function drawChart(history) {
     const lx = Math.max(padL + 12, Math.min(c.width - padR - 12, x));
     ctx.fillText(String(h.ppm), lx, Math.max(y - 8, 11));
   });
-  // X-axis date labels: first / middle / last, curto (MM-DD) e alinhado para
-  // dentro do gráfico — o primeiro à esquerda, o último à direita.
-  const labelFor = (h, i) => (h.date ? String(h.date).slice(5, 10) : "Partida " + (i + 1));
-  const idxs = pts.length === 1 ? [0] : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
+  // Rótulos do eixo X: a DATA real de cada partida (dd/mm), nunca "Partida N".
+  // O histórico chega com date "YYYY-MM-DD" — do servidor (/api/progress)
+  // e do convidado (payload salva date: todayStr()). Só um resultado
+  // antigo, salvo antes de existir o campo date, cai no "Partida N".
+  const labelFor = (h, i) => {
+    if (h.date) {
+      // "YYYY-MM-DD" (ou um ISO completo — corta na data antes de partir).
+      const parts = String(h.date).slice(0, 10).split("-");
+      if (parts.length === 3) return `${parts[2]}/${parts[1]}`;
+      return String(h.date);
+    }
+    return "Partida " + (i + 1);
+  };
+  // Poucas partidas: rotula TODAS (cabe sem sobrepor); muitas: primeira,
+  // do meio e última — o primeiro à esquerda, o último à direita.
+  const idxs = pts.length <= 6 ? pts.map((_, i) => i) : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
   idxs.forEach((i, k) => {
     ctx.textAlign = k === 0 ? "left" : k === idxs.length - 1 ? "right" : "center";
     let x = xFor(i);
@@ -3559,14 +3698,14 @@ function rankingPersonalHtml() {
   if (state.user) {
     const best = (state.progress && state.progress.bestPpm) || 0;
     return best > 0
-      ? `<div class="card" style="margin-bottom:12px"><b>Seu melhor: ${best} PPM</b><p class="small muted" style="margin-top:4px">Você está no ranking com sua conta — procure seu nome na lista abaixo (destacado).</p></div>`
-      : `<div class="card" style="margin-bottom:12px"><b>Você ainda não tem partidas registradas.</b><p class="small muted" style="margin-top:4px">Jogue uma partida para aparecer no ranking com sua conta.</p></div>`;
+      ? `<div class="card" style="margin-bottom:12px"><b>Seu melhor: ${best} PPM</b></div>`
+      : `<div class="card" style="margin-bottom:12px"><b>Jogue uma partida para aparecer no ranking.</b></div>`;
   }
   const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
   const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
   return best > 0
-    ? `<div class="card" style="margin-bottom:12px"><b>Seu melhor (neste aparelho): ${best} PPM</b><p class="small muted" style="margin-top:4px">Você joga como convidado: seu progresso fica só neste aparelho e não aparece no ranking. Crie uma conta para entrar nele e guardar seu recorde.</p></div>`
-    : `<div class="card" style="margin-bottom:12px"><b>Você ainda não jogou neste aparelho.</b><p class="small muted" style="margin-top:4px">Jogue uma partida e crie uma conta para aparecer no ranking.</p></div>`;
+    ? `<div class="card" style="margin-bottom:12px"><b>Seu melhor (neste aparelho): ${best} PPM</b><p class="small muted" style="margin-top:4px">Convidado: crie uma conta para entrar no ranking.</p></div>`
+    : `<div class="card" style="margin-bottom:12px"><b>Jogue uma partida e crie uma conta para aparecer no ranking.</b></div>`;
 }
 async function renderRanking() {
   const body = $("#ranking-body");
@@ -3574,26 +3713,25 @@ async function renderRanking() {
   if (state.user && !state.progress) { try { state.progress = await api("/api/progress"); } catch { /* segue sem o melhor pessoal */ } }
   try {
     const { ranking } = await api("/api/ranking");
-    const personal = rankingPersonalHtml();
     if (!ranking.length) {
-      body.innerHTML = `<p><b>O ranking ainda está vazio — seja o primeiro a aparecer aqui!</b></p><p class="muted">Só entram no ranking jogadores de verdade, com conta criada. Nenhum nome aqui é inventado: cada posição é de alguém que jogou.</p>${personal}`;
+      // Estado vazio: uma linha curta e um único botão.
+      body.innerHTML = `<p><b>O ranking ainda está vazio — seja o primeiro!</b></p>`;
       if (actions) {
         actions.innerHTML = "";
-        const play = document.createElement("button");
-        play.className = "btn";
-        play.textContent = "Jogar agora";
-        play.addEventListener("click", () => showView("home"));
-        actions.appendChild(play);
-        if (!state.user) {
-          const create = document.createElement("button");
-          create.className = "btn ghost";
-          create.textContent = "Criar conta para aparecer no ranking";
-          create.addEventListener("click", () => openAuth("register"));
-          actions.appendChild(create);
+        const btn = document.createElement("button");
+        btn.className = "btn";
+        if (state.user) {
+          btn.textContent = "Jogar agora";
+          btn.addEventListener("click", () => showView("home"));
+        } else {
+          btn.textContent = "Criar conta";
+          btn.addEventListener("click", () => openAuth("register"));
         }
+        actions.appendChild(btn);
       }
       return;
     }
+    const personal = rankingPersonalHtml();
     if (actions) actions.innerHTML = "";
     const medals = ["🥇", "🥈", "🥉"];
     body.innerHTML = personal + `<div class="rank-list">` +
