@@ -19,6 +19,21 @@ function todayStr(d = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
+// Data local do jogador ("YYYY-MM-DD") enviada pelo cliente: o servidor
+// roda em UTC e não conhece o fuso do aparelho. Sem ela, uma partida às
+// 23h54 em São Paulo cairia no dia seguinte (UTC) — gráfico, diário e
+// sequência usariam a data errada. Valor inválido ou ausente cai no dia
+// do servidor, então clientes antigos continuam funcionando.
+function clientDate(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const d = new Date(value + "T00:00:00Z");
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value ? null : value;
+}
+// Ontem no calendário do jogador, a partir do "hoje" dele.
+function yesterdayFor(today: string): string {
+  return todayStr(new Date(new Date(today + "T00:00:00Z").getTime() - 86400000));
+}
+
 function levelForXp(xp: number): number {
   return Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1;
 }
@@ -351,7 +366,7 @@ async function saveProgress(userId: number, p: Progress, d: AsyncDb = db) {
 /** Aplica o resultado de uma partida ao progresso. Retorna conquistas novas. */
 async function applyResult(
   userId: number,
-  r: { mode: string; ppm: number; accuracy: number; seconds: number; correct?: number; errors?: number; errorKeys?: Record<string, number>; rpg?: { monstersDefeated: number; won: boolean }; hour?: number },
+  r: { mode: string; ppm: number; accuracy: number; seconds: number; correct?: number; errors?: number; errorKeys?: Record<string, number>; rpg?: { monstersDefeated: number; won: boolean }; hour?: number; today?: string },
   d: AsyncDb = db,
 ): Promise<{ progress: Progress; xpEarned: number; stars: number; newAchievements: string[]; rpgKills: number; rpgWon: boolean }> {
   const p = await getProgress(userId, d);
@@ -361,9 +376,12 @@ async function applyResult(
     ? Math.max(0, Math.min(4, Math.round(Number(r.rpg?.monstersDefeated) || 0)))
     : 0;
   const rpgWon = r.mode === "rpg" && rpgKills === 4 && r.rpg?.won === true;
+  // O "hoje" é o do jogador (enviado pelo cliente): o dia do mês do
+  // prêmio diário e a sequência precisam ser os dele, não o UTC do servidor.
+  const today = clientDate(r.today) ?? todayStr();
   let stars = starsFor(r.ppm, r.accuracy);
   let xpEarned = 10 + Math.round(r.ppm / 2) + stars * 5;
-  if (r.mode === "diario") xpEarned = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10; // prêmio diário: 30–60 XP com 2+ estrelas; senão 10 XP de participação
+  if (r.mode === "diario") xpEarned = stars >= 2 ? 30 + (Number(today.slice(8, 10)) % 31) : 10; // prêmio diário: 30–60 XP com 2+ estrelas; senão 10 XP de participação
   if (r.mode === "rpg") {
     // A economia de RPG (ouro e XP do herói) vem SÓ de /api/rpg/reward, por
     // abate. Aqui fica só o XP da partida — e a derrota não premia nada.
@@ -376,7 +394,6 @@ async function applyResult(
   }
   xpEarned = Math.max(0, Math.min(300, xpEarned));
 
-  const today = todayStr();
   if (p.lastPlayDate) {
     const last = new Date(p.lastPlayDate + "T00:00:00Z");
     const diff = Math.round((new Date(today + "T00:00:00Z").getTime() - last.getTime()) / 86400000);
@@ -493,6 +510,19 @@ app.get("/api/me", auth, async (req: AuthedRequest, res) => {
   res.json({ username: req.username, userId: req.userId, displayName: req.displayName ?? req.username });
 });
 
+// Trocar o nome de exibição (o nome que aparece no ranking e na saudação).
+// É o mesmo nome pedido no cadastro; aqui ele pode ser editado depois,
+// pela tela de Conta. Vazio volta ao nome de usuário. Máximo de 30 caracteres.
+app.post("/api/account/display-name", auth, async (req: AuthedRequest, res) => {
+  const { displayName } = req.body ?? {};
+  if (typeof displayName !== "string") {
+    return res.status(400).json({ error: "Informe o novo nome." });
+  }
+  const display = displayName.trim().slice(0, 30) || req.username;
+  await db.run("UPDATE users SET display_name = ? WHERE id = ?", [display, req.userId]);
+  res.json({ ok: true, displayName: display });
+});
+
 // Trocar a senha: exige a senha atual e uma nova senha com ao menos 6 caracteres.
 // As demais sessões do usuário são invalidadas; a sessão atual continua válida.
 app.post("/api/account/password", auth, async (req: AuthedRequest, res) => {
@@ -572,9 +602,27 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
      FROM results WHERE user_id = ? AND mode = 'rpg'`,
     [req.userId],
   );
+  // Meta diária ("jogue 3 partidas"): vale CADA sessão concluída, não só
+  // as partidas clássicas. As linhas de results dos modos rpg/ondas são o
+  // registro do FIM da aventura/corrida (uma por sessão) e NÃO entram aqui:
+  // cada batalha vencida já conta por si — um abate em rpg_rewards, uma
+  // onda vencida no best_wave da aventura — e somar o fim da sessão junto
+  // contaria a mesma sessão duas vezes (o cliente faz o mesmo no
+  // goalCounted; ver onMonsterDefeated/onWaveDefeated/endGame).
+  // "Hoje" é o dia LOCAL do jogador (?today=, enviado pelo cliente): o
+  // date('now') do SQLite é UTC e viraria o dia no horário errado.
+  const today = clientDate(req.query.today) ?? todayStr();
   const matchesTodayRow = await db.get<Row>(
-    "SELECT COUNT(*) AS n FROM results WHERE user_id = ? AND date(created_at) = date('now')",
-    [req.userId],
+    "SELECT COUNT(*) AS n FROM results WHERE user_id = ? AND date(created_at) = ? AND mode NOT IN ('rpg', 'ondas')",
+    [req.userId, today],
+  );
+  const rpgKillsTodayRow = await db.get<Row>(
+    "SELECT COUNT(*) AS n FROM rpg_rewards WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
+    [req.userId, today],
+  );
+  const wavesTodayRow = await db.get<Row>(
+    "SELECT COALESCE(SUM(best_wave), 0) AS n FROM rpg_waves WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
+    [req.userId, today],
   );
   const settings = await db.get<Row>("SELECT * FROM settings WHERE user_id = ?", [req.userId]);
   // RPG 2.0: mundos concluídos, melhor onda, conduta/destino e chefe final.
@@ -604,8 +652,9 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
   const destinyPath = destinyFor(conduct);
   res.json({
     ...p,
-    // Partidas concluídas hoje (para a meta diária da Início).
-    matchesToday: Number(matchesTodayRow?.n ?? 0),
+    // Partidas concluídas hoje (para a meta diária da Início): clássicas
+    // + batalhas de RPG vencidas + ondas vencidas (ver as consultas acima).
+    matchesToday: Number(matchesTodayRow?.n ?? 0) + Number(rpgKillsTodayRow?.n ?? 0) + Number(wavesTodayRow?.n ?? 0),
     rpgWins: Number(rpgStats?.wins ?? 0),
     rpgBestKills: Number(rpgStats?.best_kills ?? 0),
     rpgBestWave: Number(bestWaveRow?.best ?? 0),
@@ -628,6 +677,7 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
           vibration: Boolean(settings.vibration), fontSize: settings.font_size,
           soundOn: Boolean(settings.sound_on), hardcore: Boolean(settings.hardcore),
           hardcoreStreak: Number(settings.hardcore_streak),
+          focusMode: Boolean(settings.focus_mode ?? 1),
         }
       : null,
   });
@@ -644,9 +694,12 @@ app.post("/api/saveResult", auth, async (req: AuthedRequest, res) => {
   const errors = Math.max(0, Math.round(Number(b.errors) || 0));
   const errorKeys = (b.errorKeys && typeof b.errorKeys === "object" ? b.errorKeys : {}) as Record<string, number>;
   const hour = new Date().getHours();
+  // A data é a LOCAL do jogador, enviada no corpo (date: "YYYY-MM-DD"):
+  // o servidor está em UTC e uma partida às 23h54 em São Paulo cairia
+  // no dia seguinte. Sem date no corpo, cai no dia do servidor.
+  const today = clientDate(b.date) ?? todayStr();
 
   if (mode === "diario") {
-    const today = todayStr();
     const done = await db.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, today]);
     if (done) return res.status(409).json({ error: "O Desafio Diário de hoje já foi concluído. Volte amanhã!" });
   }
@@ -655,17 +708,21 @@ app.post("/api/saveResult", auth, async (req: AuthedRequest, res) => {
   // RPG não credita ouro nem XP de herói aqui — isso vem de /api/rpg/reward.
   const { progress, xpEarned, stars, newAchievements, rpgKills, rpgWon } = await db.transaction(async (tx) => {
     const out = await applyResult(userId, {
-      mode, ppm, accuracy, seconds, correct, errors, errorKeys, hour,
+      mode, ppm, accuracy, seconds, correct, errors, errorKeys, hour, today,
       rpg: b.rpg ? { monstersDefeated: Number(b.rpg.monstersDefeated) || 0, won: Boolean(b.rpg.won) } : undefined,
     }, tx);
+    // created_at com a DATA local do jogador (a hora é a do servidor, só
+    // para manter a ordem das partidas no mesmo dia): é essa data que o
+    // gráfico mostra (history[].date) e que a meta usa.
+    const createdAt = today + " " + new Date().toISOString().slice(11, 19);
     await tx.run(
-      "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp, monsters_defeated, won) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [userId, mode, ppm, accuracy, seconds, out.stars, out.xpEarned, out.rpgKills, out.rpgWon ? 1 : 0],
+      "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp, monsters_defeated, won, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [userId, mode, ppm, accuracy, seconds, out.stars, out.xpEarned, out.rpgKills, out.rpgWon ? 1 : 0, createdAt],
     );
     if (mode === "diario") {
       await tx.run(
         "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?)",
-        [userId, todayStr(), ppm, accuracy, out.xpEarned],
+        [userId, today, ppm, accuracy, out.xpEarned],
       );
     }
     if (mode === "rpg" && adventureId) {
@@ -683,7 +740,9 @@ app.post("/api/saveResult", auth, async (req: AuthedRequest, res) => {
 });
 
 app.get("/api/daily", auth, async (req: AuthedRequest, res) => {
-  const today = todayStr();
+  // O "hoje" do desafio é o dia LOCAL do jogador (?today=, enviado pelo
+  // cliente): sem ele, quem joga às 23h54 já estaria no "amanhã" do servidor.
+  const today = clientDate(req.query.today) ?? todayStr();
   const done = await db.get<Row>("SELECT ppm, accuracy, xp FROM daily_results WHERE user_id = ? AND play_date = ?", [req.userId, today]);
   res.json({
     date: today,
@@ -698,6 +757,9 @@ app.get("/api/daily", auth, async (req: AuthedRequest, res) => {
 app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
   const userId = req.userId as number;
   const results = Array.isArray(req.body?.results) ? req.body.results : [];
+  // "Hoje" local do jogador (today no corpo), para a sequência e o diário
+  // reivindicados: o servidor está em UTC e não sabe o fuso do aparelho.
+  const today = clientDate(req.body?.today) ?? todayStr();
   let claimed = 0;
   let dailyClaimed = false;
   // Todas as partidas reivindicadas entram numa só transação. RPG não
@@ -708,26 +770,33 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
       const mode = String(r.mode || "classico");
       const ppm = Math.max(0, Math.min(400, Math.round(Number(r.ppm) || 0)));
       const accuracy = Math.max(0, Math.min(100, Number(r.accuracy) || 0));
+      // A data é a LOCAL do jogador no dia em que jogou (cada resultado
+      // traz a sua): sem isso, o diário e a sequência reivindicados
+      // cairiam no dia UTC do servidor.
+      const rToday = clientDate(r.date) ?? today;
       if (mode === "diario") {
         // O diário só vale uma vez por dia: se já foi feito na conta, não transfere de novo.
-        const done = await tx.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, todayStr()]);
+        const done = await tx.get("SELECT id FROM daily_results WHERE user_id = ? AND play_date = ?", [userId, rToday]);
         if (done) continue;
         dailyClaimed = true;
       }
       const { xpEarned, stars, rpgKills, rpgWon } = await applyResult(userId, {
         mode, ppm, accuracy, seconds: Number(r.seconds) || 0,
         correct: Number(r.correct) || 0, errors: Number(r.errors) || 0,
-        errorKeys: (r.errorKeys as Record<string, number>) || {}, hour: new Date().getHours(),
+        errorKeys: (r.errorKeys as Record<string, number>) || {}, hour: new Date().getHours(), today: rToday,
         rpg: mode === "rpg" && r.rpg ? { monstersDefeated: Number(r.rpg.monstersDefeated) || 0, won: Boolean(r.rpg.won) } : undefined,
       }, tx);
+      // created_at com a DATA local do jogador (a hora é a do servidor):
+      // é essa data que o gráfico mostra (history[].date).
+      const createdAt = rToday + " " + new Date().toISOString().slice(11, 19);
       await tx.run(
-        "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp, monsters_defeated, won) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [userId, mode, ppm, accuracy, Number(r.seconds) || 0, stars, xpEarned, rpgKills, rpgWon ? 1 : 0],
+        "INSERT INTO results (user_id, mode, ppm, accuracy, seconds, stars, xp, monsters_defeated, won, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [userId, mode, ppm, accuracy, Number(r.seconds) || 0, stars, xpEarned, rpgKills, rpgWon ? 1 : 0, createdAt],
       );
       if (mode === "diario") {
         await tx.run(
           "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, play_date) DO NOTHING",
-          [userId, todayStr(), ppm, accuracy, xpEarned],
+          [userId, rToday, ppm, accuracy, xpEarned],
         );
       }
       claimed += 1;
@@ -759,8 +828,8 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
   const claimStreak = req.body?.streak;
   const gsDays = Math.max(0, Math.min(365, Math.round(Number(claimStreak?.streakDays) || 0)));
   const gsLast = typeof claimStreak?.lastPlayDate === "string" ? claimStreak.lastPlayDate : "";
-  const yesterday = todayStr(new Date(Date.now() - 86400000));
-  const streakAlive = gsDays > 0 && /^\d{4}-\d{2}-\d{2}$/.test(gsLast) && (gsLast === todayStr() || gsLast === yesterday);
+  const yesterday = yesterdayFor(today);
+  const streakAlive = gsDays > 0 && /^\d{4}-\d{2}-\d{2}$/.test(gsLast) && (gsLast === today || gsLast === yesterday);
   if (validClaimAch.length || streakAlive) {
     const p = await getProgress(userId);
     let changed = false;
@@ -776,7 +845,7 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
   // O diário foi feito como convidado mas a partida não veio nos resultados:
   // marca como feito na conta sem premiar de novo.
   const dailyDone = String(req.body?.dailyDone || "");
-  if (dailyDone === todayStr() && !dailyClaimed) {
+  if (dailyDone === today && !dailyClaimed) {
     await db.run(
       "INSERT INTO daily_results (user_id, play_date, ppm, accuracy, xp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, play_date) DO NOTHING",
       [userId, dailyDone, 0, 0, 0],
@@ -845,8 +914,11 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
         [Math.max(Number(cur.best_wave), bestWave), userId],
       );
     } else {
+      // Data sentinela (nunca é "hoje"): esta linha guarda o melhor de
+      // ondas do convidado ao longo da vida, não as ondas vencidas hoje —
+      // sem a data, o claim inflaria a meta diária com ondas antigas.
       await db.run(
-        "INSERT INTO rpg_waves (user_id, adventure_id, best_wave) VALUES (?, 'guest-claim', ?)",
+        "INSERT INTO rpg_waves (user_id, adventure_id, best_wave, created_at) VALUES (?, 'guest-claim', ?, '2000-01-01T00:00:00.000Z')",
         [userId, bestWave],
       );
     }
@@ -956,6 +1028,9 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
   const flawless = b.flawless === true;
   // Teclas com erro desta batalha (só o que o cliente ainda não registrou).
   const errorKeys = sanitizeErrorKeys(b.errorKeys);
+  // O dia é o LOCAL do jogador (date no corpo): o teto diário de ouro e a
+  // meta contam o abate no dia dele, não no dia UTC do servidor.
+  const today = clientDate(b.date) ?? todayStr();
   if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
     return res.status(400).json({ error: "adventureId inválido." });
   }
@@ -1032,7 +1107,7 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
       }
       const cap = await tx.get<{ total: number }>(
         "SELECT COALESCE(SUM(gold), 0) AS total FROM rpg_rewards WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
-        [userId, todayStr()],
+        [userId, today],
       );
       if (Number(cap?.total ?? 0) + gold > RPG_DAILY_GOLD_CAP) {
         throw new ApiError(429, "Limite diário de ouro de RPG atingido (960 por dia).");
@@ -1055,7 +1130,10 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
       const ins = await tx.run(
         "INSERT INTO rpg_rewards (user_id, adventure_id, kill_index, gold, xp, min_life, accuracy, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
           "ON CONFLICT (user_id, adventure_id, kill_index) DO NOTHING",
-        [userId, adventureId, killIndex, gold, xp, minLife, accuracy, now],
+        // created_at com a DATA local do jogador (a hora é a do servidor,
+        // só para manter a ordem dos abates no mesmo dia): é essa data que
+        // o teto diário e a meta usam.
+        [userId, adventureId, killIndex, gold, xp, minLife, accuracy, today + " " + now.slice(11, 19)],
       );
       if (ins.changes !== 1) {
         throw new ApiError(409, "Essa recompensa já foi creditada.");
@@ -1145,6 +1223,9 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
   const wave = Math.round(Number(b.wave) || 0);
   // Teclas com erro desta onda (só o que o cliente ainda não registrou).
   const errorKeys = sanitizeErrorKeys(b.errorKeys);
+  // O dia é o LOCAL do jogador (date no corpo): a meta conta a corrida
+  // no dia em que ela começou para ele, não no dia UTC do servidor.
+  const today = clientDate(b.date) ?? todayStr();
   if (!/^[A-Za-z0-9-]{8,64}$/.test(adventureId)) {
     return res.status(400).json({ error: "adventureId inválido." });
   }
@@ -1163,14 +1244,18 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
     // nem as teclas contam duas vezes.
     const newWaves = adventureBest - prevBest;
     if (row) {
+      // UPDATE não toca created_at: a data da linha é o dia em que a
+      // corrida começou (primeira onda vencida) — é ele que conta na meta.
       await tx.run(
         "UPDATE rpg_waves SET best_wave = ? WHERE user_id = ? AND adventure_id = ?",
         [adventureBest, userId, adventureId],
       );
     } else {
       await tx.run(
-        "INSERT INTO rpg_waves (user_id, adventure_id, best_wave) VALUES (?, ?, ?)",
-        [userId, adventureId, wave],
+        "INSERT INTO rpg_waves (user_id, adventure_id, best_wave, created_at) VALUES (?, ?, ?, ?)",
+        // created_at com a DATA local do jogador (a hora é a do servidor):
+        // é o dia em que a corrida começou para ele, e é ele que a meta usa.
+        [userId, adventureId, wave, today + " " + nowLocalIso().slice(11, 19)],
       );
     }
     const best = await tx.get<{ best: number }>(
@@ -1358,6 +1443,7 @@ app.get("/api/settings", auth, async (req: AuthedRequest, res) => {
     volume: s?.volume ?? "normal", vibration: Boolean(s?.vibration ?? 1),
     fontSize: s?.font_size ?? "medio", soundOn: Boolean(s?.sound_on ?? 1),
     hardcore: Boolean(s?.hardcore ?? 0), hardcoreStreak: Number(s?.hardcore_streak ?? 0),
+    focusMode: Boolean(s?.focus_mode ?? 1),
   });
 });
 
@@ -1369,9 +1455,9 @@ app.post("/api/settings", auth, async (req: AuthedRequest, res) => {
   const volume = ["baixo", "normal", "alto"].includes(String(b.volume)) ? String(b.volume) : "normal";
   const fontSize = ["pequeno", "medio", "grande"].includes(String(b.fontSize)) ? String(b.fontSize) : "medio";
   await db.run(
-    `UPDATE settings SET theme=?, sound=?, volume=?, vibration=?, font_size=?, sound_on=?
+    `UPDATE settings SET theme=?, sound=?, volume=?, vibration=?, font_size=?, sound_on=?, focus_mode=?
      WHERE user_id=?`,
-    [theme, sound, volume, b.vibration === false ? 0 : 1, fontSize, b.soundOn === false ? 0 : 1, req.userId],
+    [theme, sound, volume, b.vibration === false ? 0 : 1, fontSize, b.soundOn === false ? 0 : 1, b.focusMode === false ? 0 : 1, req.userId],
   );
   res.json({ ok: true });
 });

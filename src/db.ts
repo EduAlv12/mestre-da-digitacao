@@ -217,7 +217,8 @@ CREATE TABLE IF NOT EXISTS settings (
   font_size TEXT NOT NULL DEFAULT 'medio',
   sound_on INTEGER NOT NULL DEFAULT 1,
   hardcore INTEGER NOT NULL DEFAULT 0,
-  hardcore_streak INTEGER NOT NULL DEFAULT 0
+  hardcore_streak INTEGER NOT NULL DEFAULT 0,
+  focus_mode INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS presence (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -269,10 +270,13 @@ CREATE TABLE IF NOT EXISTS hero_items (
   PRIMARY KEY (user_id, item_id)
 );
 -- Melhor onda alcançada por aventura (o melhor geral é o MAX por usuário).
+-- created_at: dia em que a corrida começou — a meta diária soma o
+-- best_wave das corridas de hoje (ver matchesToday em /api/progress).
 CREATE TABLE IF NOT EXISTS rpg_waves (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   adventure_id TEXT NOT NULL,
   best_wave INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, adventure_id)
 );
 -- Conduta do jogador no RPG (agregada por usuário; define o destino).
@@ -363,6 +367,25 @@ export async function openDb(): Promise<AsyncDb> {
   } catch {
     // coluna já existe
   }
+  // Migração: data de início da corrida em rpg_waves (para a meta diária
+  // somar as ondas vencidas hoje). Linhas antigas, sem data conhecida,
+  // ganham uma data sentinela para nunca contarem num dia errado. Roda só
+  // quando a coluna é criada — nas próximas subidas o ALTER falha e nada muda.
+  try {
+    await db.exec("ALTER TABLE rpg_waves ADD COLUMN created_at TEXT");
+    await db.exec(
+      "UPDATE rpg_waves SET created_at = '2000-01-01T00:00:00.000Z' WHERE created_at IS NULL",
+    );
+  } catch {
+    // coluna já existe
+  }
+  // Migração: coluna focus_mode em settings (Modo foco, padrão ligado).
+  // No-op quando já existe.
+  try {
+    await db.exec("ALTER TABLE settings ADD COLUMN focus_mode INTEGER NOT NULL DEFAULT 1");
+  } catch {
+    // coluna já existe
+  }
   // Índices para as consultas mais usadas (ranking, progresso, diário).
   try {
     await db.exec("CREATE INDEX IF NOT EXISTS idx_results_user ON results(user_id)");
@@ -373,6 +396,7 @@ export async function openDb(): Promise<AsyncDb> {
     await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_adventures_user ON rpg_adventures(user_id)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_hero_items_user ON hero_items(user_id)");
     await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_waves_user ON rpg_waves(user_id)");
+    await db.exec("CREATE INDEX IF NOT EXISTS idx_rpg_waves_user_date ON rpg_waves(user_id, created_at)");
   } catch {
     // índices já existem ou não puderam ser criados; segue sem eles
   }
