@@ -122,6 +122,11 @@ function worldEnemies(worldId) {
   if (worldId === "castelo") list[3] = finalBossEnemy();
   return list;
 }
+// Recompensa por onda vencida (mesma tabela do servidor): 50 🪙 / 60 XP,
+// igual a um abate comum da caverna — é o valor do crédito local do
+// convidado e do fallback quando o servidor não confirma (ver
+// onWaveDefeated). O servidor é a fonte da verdade com conta.
+const WAVE_REWARD = { gold: 50, xp: 60 };
 // Recompensa fixa por abate (mesma tabela do servidor): ouro e XP do herói.
 function worldKillReward(worldId, killIndex) {
   const w = worldById(worldId);
@@ -491,6 +496,16 @@ function loadGuestWaveBattles() {
 function loadGuestBattles() {
   return loadGuestRpgBattles() + loadGuestWaveBattles();
 }
+// M3 — "Partidas" do convidado: sessões concluídas, com a mesma definição
+// do servidor — partidas clássicas (resultados, sem rpg/ondas) + cada
+// batalha de RPG e cada onda vencida. Uma corrida abandonada com vitórias
+// conta as vitórias; o fim da corrida não soma de novo (o resultado
+// rpg/ondas não entra aqui).
+function guestMatchesCount() {
+  const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
+  const classic = guest.filter((r) => r.mode !== "rpg" && r.mode !== "ondas").length;
+  return classic + loadGuestBattles();
+}
 function addGuestBattle(kind) {
   const key = kind === "ondas" ? "md_guest_wave_battles" : "md_guest_rpg_battles";
   const load = kind === "ondas" ? loadGuestWaveBattles : loadGuestRpgBattles;
@@ -559,14 +574,16 @@ function starsExplanation(stars, acc, ppm, won) {
   if (stars >= 3) return "3 estrelas — acima dos mínimos!";
   if (stars === 2) {
     const falta = [];
-    if (acc < 95) falta.push(`precisão ${acc}% (precisa de ≥ 95%)`);
-    if (ppm < 50) falta.push(`${ppm} PPM (precisa de ≥ 50)`);
-    return `2 estrelas — para 3★ faltou: ${falta.join(" e ")}.`;
+    // O que falta é a DIFERENÇA (mínimo − valor atual), não o valor atual:
+    // com 16 PPM, faltam 34 PPM para os 50 — não "16 PPM".
+    if (acc < 95) falta.push(`${95 - acc} p.p. de precisão (precisa de ≥ 95%)`);
+    if (ppm < 50) falta.push(`${50 - ppm} PPM (precisa de ≥ 50)`);
+    return `2 estrelas — para 3★ faltam: ${falta.join(" e ")}.`;
   }
   const falta = [];
-  if (acc < 85) falta.push(`precisão ${acc}% (precisa de ≥ 85%)`);
-  if (ppm < 30) falta.push(`${ppm} PPM (precisa de ≥ 30)`);
-  return `1 estrela — para 2★ faltou: ${falta.join(" e ")}.`;
+  if (acc < 85) falta.push(`${85 - acc} p.p. de precisão (precisa de ≥ 85%)`);
+  if (ppm < 30) falta.push(`${30 - ppm} PPM (precisa de ≥ 30)`);
+  return `1 estrela — para 2★ faltam: ${falta.join(" e ")}.`;
 }
 // Critério das estrelas numa ÚNICA linha curta: o critério + o que
 // faltou (ou o parabéns), sem o parágrafo explicativo de antes.
@@ -839,7 +856,7 @@ function renderModeGrid() {
     if (!modes.length) continue;
     const section = document.createElement("section");
     section.className = "mode-group";
-    section.innerHTML = `<div class="mode-group-head"><span class="mode-group-icon" aria-hidden="true">${g.icon}</span><h3>${g.title}</h3></div>`;
+    section.innerHTML = `<div class="mode-group-head"><span class="mode-group-icon" aria-hidden="true">${g.icon}</span><h3>${g.title}</h3><span class="rail-hint" aria-hidden="true">deslize →</span></div>`;
     const rail = document.createElement("div");
     rail.className = "mode-rail";
     for (const m of modes) {
@@ -877,8 +894,10 @@ function recordRowsHtml(records) {
   const rows = sorted.map(([m, v]) => `<div class="row" style="justify-content:space-between; padding:6px 0; border-bottom:1px solid var(--border)"><span>${m === best[0] ? "🥇 " : ""}${modeNames[m] || m}</span><b>${v} PPM</b></div>`).join("");
   return rows + `<p class="small" style="margin-top:8px">Recorde geral: <b>${best[1]} PPM</b> — ${modeNames[best[0]] || best[0]}</p>`;
 }
-// Faixa-resumo da Início: um item por fato — melhor PPM, melhor onda —
-// nada de lista de recordes por modo (isso vive no Progresso).
+// Faixa-resumo da Início: um item por fato — melhor PPM — nada de
+// lista de recordes por modo (isso vive no Progresso). A melhor onda NÃO
+// aparece aqui: as ondas vivem dentro da Aventura RPG, e a melhor onda
+// fica no Progresso e no mapa da Aventura.
 function renderHomeRecords() {
   const el = $("#summary-records");
   if (!el) return;
@@ -887,8 +906,6 @@ function renderHomeRecords() {
   // renderHome repinta quando os dados chegarem.
   if (!state.meLoaded || (state.user && !state.progress)) {
     el.textContent = "🏆 Carregando recordes…";
-    const waveEl = $("#summary-wave");
-    if (waveEl) waveEl.style.display = "none";
     return;
   }
   const records = state.user ? ((state.progress && state.progress.records) || {}) : computeGuestRecords();
@@ -899,14 +916,6 @@ function renderHomeRecords() {
     el.textContent = `🏆 ${best[1]} PPM — ${modeNames[best[0]] || best[0]}`;
   } else {
     el.textContent = "🏆 Sem recordes ainda";
-  }
-  const waveEl = $("#summary-wave");
-  if (waveEl) {
-    const bw = state.user
-      ? Math.max(state.bestWave || 0, (state.progress && state.progress.rpgBestWave) || 0)
-      : getBestWave();
-    waveEl.textContent = bw > 0 ? `🌊 Melhor onda ${bw}` : "";
-    waveEl.style.display = bw > 0 ? "" : "none";
   }
 }
 
@@ -990,9 +999,11 @@ function renderHomeDaily() {
   if (goalBar) goalBar.style.transform = `scaleX(${Math.min(1, goalCount / DAILY_GOAL_TARGET)})`;
   const goalLine = $("#summary-goal");
   if (goalLine) {
+    // A meta mostra o contador (x/3) e o que falta fazer — "Meta cumprida"
+    // sozinha, sem o contador, não dizia quantas partidas valem a meta.
     goalLine.textContent = goalCount >= DAILY_GOAL_TARGET
-      ? "🎉 Meta cumprida"
-      : `🎯 Meta ${goalCount}/${DAILY_GOAL_TARGET}`;
+      ? `🎉 Meta cumprida · ${goalCount}/${DAILY_GOAL_TARGET}`
+      : `🎯 Meta ${goalCount}/${DAILY_GOAL_TARGET} · jogue 3 partidas`;
   }
 }
 $("#btn-daily").addEventListener("click", () => startGame("diario"));
@@ -1027,12 +1038,12 @@ async function ensureHeroItems() {
 function isFinalBossMonster(worldId, m) { return worldId === "castelo" && !!m && !!m.boss; }
 // Nome neutro dos chefes na tela: o nome real (m.name) é o contrato com
 // o servidor (/api/rpg/reward valida o nome enviado) e nunca muda — só a
-// exibição usa o título neutro, para nenhum chefe revelar quem é antes
-// (nem durante) a luta. O chefe final continua só "Chefe Final".
-const BOSS_DISPLAY_NAMES = { "rei-rato": "Guardião da Caverna", "ent": "Guardião da Floresta" };
+// exibição usa o título neutro. Nenhum chefe revela quem é: todo chefe
+// de mundo aparece só como "Chefe" e o chefe final só como "Chefe Final"
+// — sem nome nem título que os distinga, antes (nem durante) a luta.
 function displayMonsterName(worldId, m) {
   if (isFinalBossMonster(worldId, m)) return "Chefe Final";
-  if (m && m.boss && BOSS_DISPLAY_NAMES[m.id]) return BOSS_DISPLAY_NAMES[m.id];
+  if (m && m.boss) return "Chefe";
   return m.name;
 }
 function worldCardEnemyHtml(worldId, e) {
@@ -1386,7 +1397,7 @@ async function renderAccountArea() {
       <div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div>
       <div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div>
       <div class="stat"><b>${best}</b><span>Melhor PPM</span></div>
-      <div class="stat"><b>${guest.length}</b><span>Partidas</span></div></div>`;
+      <div class="stat"><b>${guestMatchesCount()}</b><span>Partidas</span></div></div>`;
     if (pwCard) pwCard.hidden = true;
     if (delCard) delCard.hidden = true;
     return;
@@ -1514,6 +1525,7 @@ const game = {
   rpg: null, falling: null, duration: 0,
   composing: false, // composição de acento em andamento (tecla morta)
   hasTyped: false, // já digitou algo nesta partida (some a dica "toque aqui")
+  wrongHintShown: false, // dica "letra errada" já mostrada nesta partida (só na 1ª vez)
 };
 
 const input = $("#type-input");
@@ -1601,9 +1613,18 @@ function renderPhrase() {
 function markChar(i, ok) {
   const s = phraseEl.querySelector(`[data-i="${i}"]`);
   if (!s) return;
-  s.classList.remove("current");
-  s.classList.add(ok ? "ok" : "err");
-  if (game.phrase[i] === " " && !ok) s.classList.add("space-err");
+  if (ok) {
+    // Acerto: sai a marca vermelha (a letra pode ter sido errada antes)
+    // e o cursor avança para a próxima letra.
+    s.classList.remove("current", "err", "space-err");
+    s.classList.add("ok");
+  } else {
+    // C1: erro NÃO avança o cursor — a letra fica vermelha E continua
+    // sendo a letra atual, para o jogador ver onde parou e digitar a
+    // certa. (O CSS deixa a cor vermelha vencer sobre a da letra atual.)
+    s.classList.add("err", "current");
+    if (game.phrase[i] === " ") s.classList.add("space-err");
+  }
   // Feedback da letra (só transform/opacidade): pulo sutil no acerto,
   // tremor curto no erro. Espaços não animam — um espaço sozinho dentro
   // de inline-block colapsaria e faria a frase tremer.
@@ -1611,8 +1632,10 @@ function markChar(i, ok) {
     s.classList.add(ok ? "pop-ok" : "pop-err");
     setTimeout(() => s.classList.remove("pop-ok", "pop-err"), 220);
   }
-  const next = phraseEl.querySelector(`[data-i="${i + 1}"]`);
-  if (next) next.classList.add("current");
+  if (ok) {
+    const next = phraseEl.querySelector(`[data-i="${i + 1}"]`);
+    if (next) next.classList.add("current");
+  }
 }
 function showWarn(msg) {
   warnEl.textContent = msg;
@@ -1656,8 +1679,10 @@ function updateHud() {
   } else {
     // Sem duração (Ondas Infinitas e demais): UM contador da partida
     // inteira, que nunca zera entre ondas nem nas pausas — o valor congela
-    // na transição/recompensa e retoma do mesmo ponto.
-    timeHtml = `<span class="hud-item hud-time">⏱ Tempo total: <b>${(nowElapsed() / 1000).toFixed(1)}s</b></span>`;
+    // na transição/recompensa e retoma do mesmo ponto. O formato é o mesmo
+    // do resto do jogo (⏱ + segundos inteiros, ver m11): sem "Tempo total:"
+    // e sem decimal — a precisão de décimos fica só na tela de resultado.
+    timeHtml = `<span class="hud-item hud-time">⏱ <b>${Math.floor(nowElapsed() / 1000)}s</b></span>`;
   }
   const ppm = currentPpm();
   const waveHtml = game.mode === "ondas" && game.rpg ? `<span class="hud-item hud-wave">🌊 Onda <b>${game.rpg.wave}</b></span>` : "";
@@ -1846,7 +1871,7 @@ async function startGame(mode, opts) {
     mode, running: false, paused: false, correct: 0, errors: 0, errorKeys: {}, mergedErrorKeys: {},
     startTime: 0, elapsed: 0, firstKeyAt: 0, lastKeyAt: 0, idleMs: 0, phrasesDone: 0, rpg: null, falling: null,
     duration: mode === "tempo" ? 60 : mode === "rapida" ? 30 : mode === "caindo" ? 90 : 0,
-    usedPhrases: new Set(), composing: false, hasTyped: false, inputLocked: true, // começa travada: só solta depois da contagem (ver showPrematch), para texto guardado no IME da partida anterior não vazar
+    usedPhrases: new Set(), composing: false, hasTyped: false, wrongHintShown: false, inputLocked: true, // começa travada: só solta depois da contagem (ver showPrematch), para texto guardado no IME da partida anterior não vazar
   });
   $("#play-title").textContent = MODES.find((m) => m.id === mode).name;
   $("#fall-area").style.display = mode === "caindo" ? "block" : "none";
@@ -1983,7 +2008,12 @@ function pauseGame() {
   updateHud();
 }
 $("#btn-pause").addEventListener("click", pauseGame);
-$("#btn-quit").addEventListener("click", () => { stopGame(); showView("home"); });
+$("#btn-quit").addEventListener("click", () => {
+  // Sair no meio de uma corrida de ondas descarta o progresso da corrida:
+  // confirma antes, para um toque acidental não apagar as ondas vencidas.
+  if (game.mode === "ondas" && game.running && !confirm("Sair da corrida? Seu progresso será perdido.")) return;
+  stopGame(); showView("home");
+});
 function stopGame() {
   game.running = false;
   countdownToken++; // cancela qualquer contagem regressiva em andamento
@@ -2394,6 +2424,17 @@ function eraseChar() {
     return false;
   }
   if (game.mode === "caindo") { updateFallBuffer(); return true; }
+  // C1: erro pendente na letra atual (vermelha, sem avanço do cursor):
+  // o Backspace só apaga a marca vermelha — o cursor já está nela e não
+  // volta, e o erro continua contado (regra P2b). Sem isso, apagar depois
+  // de errar apagaria a última letra certa em vez da marca do erro.
+  const curSpan = phraseEl.querySelector(`[data-i="${game.idx}"]`);
+  if (curSpan && curSpan.classList.contains("err")) {
+    curSpan.classList.remove("err", "space-err", "pop-ok", "pop-err");
+    game.phraseHadError = !!phraseEl.querySelector(".ch.err");
+    updateHud();
+    return true;
+  }
   if (game.idx <= 0) return false;
   const i = game.idx - 1;
   const span = phraseEl.querySelector(`[data-i="${i}"]`);
@@ -2456,9 +2497,22 @@ function processChar(ch) {
   const i = game.idx;
   const expected = game.phrase[i];
   const ok = ch === expected;
-  markChar(i, ok);
-  if (ok) { game.correct++; playKeySound(true); }
-  else {
+  if (ok) {
+    // Acerto: a letra certa substitui a marca vermelha (se a letra foi
+    // errada antes) e o cursor avança.
+    markChar(i, true);
+    game.correct++; playKeySound(true);
+    game.idx++;
+    if (game.mode === "rpg" || game.mode === "ondas") {
+      if (game.rpg) game.rpg.battleCorrect++;
+      heroAttack(i);
+    }
+  } else {
+    // C1: a letra errada NÃO avança o cursor — fica marcada em vermelho
+    // na posição atual até a letra certa chegar. Cada tecla errada conta
+    // exatamente 1 erro (e, no RPG/ondas, 1 contra-ataque); redigitar a
+    // letra certa não conta outro erro.
+    markChar(i, false);
     game.errors++;
     game.phraseHadError = true;
     const key = (expected || ch).toLowerCase();
@@ -2469,16 +2523,13 @@ function processChar(ch) {
       document.body.classList.remove("hardcore-error"); void document.body.offsetWidth;
       document.body.classList.add("hardcore-error");
     }
-    if (game.mode === "rpg" || game.mode === "ondas") monsterCounterattack();
-  }
-  game.idx++;
-  if (game.mode === "rpg" || game.mode === "ondas") {
-    if (game.rpg) {
-      if (ok) game.rpg.battleCorrect++;
-      else { game.rpg.battleErrors++; game.rpg.killErrors++; }
+    if (game.mode === "rpg" || game.mode === "ondas") {
+      monsterCounterattack();
+      if (game.rpg) { game.rpg.battleErrors++; game.rpg.killErrors++; }
     }
+    // Dica breve, só no primeiro erro da partida.
+    if (!game.wrongHintShown) { game.wrongHintShown = true; showWarn("Letra errada — digite a letra certa."); }
   }
-  if ((game.mode === "rpg" || game.mode === "ondas") && ok) heroAttack(i);
   if (!game.hasTyped) { game.hasTyped = true; hideTypeHint(); }
   updateHud();
   if (game.idx >= game.phrase.length) onPhraseComplete();
@@ -2848,7 +2899,7 @@ function renderRpgPanel() {
       <div class="rpg-monster-side">
         <div class="rpg-monster-model idle${m.boss ? " boss" : ""}" aria-hidden="true">${model || `<span class="mm mm-emoji">${m.emoji}</span>`}</div>
         <div class="rpg-speech" id="rpg-speech"${monsterTaunt() ? "" : " hidden"}>${monsterTaunt()}</div>
-        <div class="rpg-monster-name"><b>${displayMonsterName(r.worldId, m)}</b> <span class="muted small">${r.waveMode ? `Onda ${r.wave}` : (m.boss ? "👑 Chefe" : `Monstro ${r.monsterIdx + 1} de 4`)}</span> <span id="rpg-fury"></span></div>
+        <div class="rpg-monster-name"><b>${m.boss && !r.waveMode ? "👑 " + displayMonsterName(r.worldId, m) : displayMonsterName(r.worldId, m)}</b> <span class="muted small">${r.waveMode ? `Onda ${r.wave}` : (m.boss ? "" : `Monstro ${r.monsterIdx + 1} de 4`)}</span> <span id="rpg-fury"></span></div>
         <div class="hpbar"><i id="rpg-monster-hp-fill"></i></div>
         <div class="small" id="rpg-monster-hp-text"></div>
       </div>
@@ -2897,7 +2948,7 @@ function updateRpgPanel() {
   setText("rpg-hero-hp-text", `${r.heroHp}/${maxHeroHp()} de vida`);
   setText("rpg-hero-level", String(hero.heroLevel));
   const seals = $("#rpg-seals");
-  if (seals) seals.innerHTML = `<span class="rpg-seal" title="Ouro do herói">🪙 ${hero.gold}</span><span class="rpg-seal" title="Poções">🧪 ${hero.potions}</span><span class="rpg-seal" title="Poções grandes">🧪✨ ${hero.bigPotions || 0}</span><span class="rpg-seal" title="Nível da arma">⚔️ ${hero.weaponLevel}</span><span class="rpg-seal" title="Nível da armadura">🛡️ ${hero.armorLevel}</span>`;
+  if (seals) seals.innerHTML = `<span class="rpg-seal" title="Ouro do herói">🪙 ${hero.gold}<small>Ouro</small></span><span class="rpg-seal" title="Poções">🧪 ${hero.potions}<small>Poção</small></span><span class="rpg-seal" title="Poções grandes">🧪✨ ${hero.bigPotions || 0}<small>Poção G</small></span><span class="rpg-seal" title="Nível da arma">⚔️ ${hero.weaponLevel}<small>Arma</small></span><span class="rpg-seal" title="Nível da armadura">🛡️ ${hero.armorLevel}<small>Armadura</small></span>`;
   const comboInCycle = r.combo % 12;
   const comboPct = r.combo > 0 && comboInCycle === 0 ? 100 : (comboInCycle / 12) * 100;
   setText("rpg-combo-text", `Combo ${r.combo} · ${r.combo > 0 && comboInCycle === 0 ? "💥 CRÍTICO!" : `crítico em ${12 - comboInCycle}`}`);
@@ -3035,7 +3086,7 @@ async function onMonsterDefeated() {
   clearCapture();
   hideTypeHint();
   const pauseBtn = $("#btn-pause");
-  if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausado"; }
+  if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausar"; }
   // Animação de derrota: o monstro cai e some antes da tela de recompensa.
   const modelEl = document.querySelector(".rpg-monster-model");
   if (modelEl) { modelEl.classList.remove("idle", "hit", "lunge"); modelEl.classList.add("defeated"); }
@@ -3204,7 +3255,7 @@ async function onMonsterDefeated() {
       ${next ? `
       <div class="card rpg-next-card">
         <div class="rpg-medallion small" aria-hidden="true">${next.emoji}</div>
-        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${counterattackText(next.damage)}`}</div></div>
+        <div><b>${nextIsFinal ? "👑 Chefe Final" : nextIsBoss ? "👑 Chefe" : "Próximo oponente: " + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${counterattackText(next.damage)}`}</div></div>
       </div>` : `<p class="muted">Você venceu todos os monstros de ${world ? world.name : "este mundo"}!</p>`}
       <div class="row" style="justify-content:center; margin-top:12px">
         ${!last ? `<button class="btn" id="btn-continue">⚔️ Continuar batalhando</button>` : `<button class="btn" id="btn-continue">🏆 Ver resultado final</button>`}
@@ -3355,7 +3406,7 @@ async function onWaveDefeated() {
   clearCapture();
   hideTypeHint();
   const pauseBtn = $("#btn-pause");
-  if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausado"; }
+  if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = "⏸ Pausar"; }
   const wave = r.wave;
   r.monstersDefeated++;
   // Meta diária: a onda vencida conta 1 na hora — com conta ou sem. O fim
@@ -3370,17 +3421,53 @@ async function onWaveDefeated() {
   // corpo do registro da onda — e, para o convidado, entram no perfil local
   // agora. Se a corrida for abandonada depois, esta onda já está contada.
   const waveKeys = computeUnmergedErrorKeys();
+  // C2 — crédito da recompensa da onda (WAVE_REWARD: 50 🪙 / 60 XP, como
+  // um abate comum da caverna): antes, a onda vencida não creditava nada
+  // — nem no servidor nem para o convidado — e o ouro sumia. Com conta,
+  // o servidor credita e devolve os totais; sem conta, o crédito é local.
+  // Se a rede falhar, o crédito local vale (mesmo padrão da campanha) e
+  // o portão avisa — a recompensa nunca se perde.
+  let gold = WAVE_REWARD.gold;
+  let xp = WAVE_REWARD.xp;
+  let creditNote = "";
   if (state.user) {
     try {
       const res = await api("/api/rpg/wave", "POST", { adventureId: r.adventureId, wave, errorKeys: waveKeys, date: todayStr() }); // date: dia local do jogador — a meta usa ele
       if (typeof res.bestWave === "number") state.bestWave = res.bestWave;
+      gold = res.gold ?? 0;
+      xp = res.xp ?? 0;
+      if (typeof res.goldTotal === "number") {
+        state.hero = Object.assign({}, state.hero, {
+          gold: res.goldTotal,
+          heroLevel: res.heroLevel ?? (state.hero ? state.hero.heroLevel : 1),
+          heroXp: res.heroXp ?? (state.hero ? state.hero.heroXp : 0),
+        });
+      }
+      if (res.capHit) {
+        gold = 0;
+        creditNote = `Limite diário de ouro atingido (${RPG_DAILY_GOLD_CAP} 🪙/dia) — o ouro do herói desta vitória não foi creditado.`;
+      }
       if (Array.isArray(res.newAchievements) && res.newAchievements.length) {
         showToast(`🏆 Conquista desbloqueada: ${res.newAchievements.map((a) => a.name || a).join(", ")}`);
       }
-    } catch { /* segue local */ }
+    } catch {
+      // Servidor fora do ar (ou sem o contrato de ondas): crédito local,
+      // com os mesmos valores, para a recompensa nunca se perder.
+      const gh = Object.assign({}, loadGuestHero(), state.hero || {});
+      gh.gold = (gh.gold || 0) + gold;
+      addHeroXp(gh, xp);
+      state.hero = gh;
+      creditNote = "Recompensa guardada neste aparelho (o servidor não confirmou) — ela vale para esta sessão.";
+    }
   } else {
+    const gh = loadGuestHero();
+    gh.gold += gold;
+    addHeroXp(gh, xp);
+    saveGuestHero(gh);
+    state.hero = Object.assign({}, state.hero, gh);
     recordGuestBattle("ondas", waveKeys);
   }
+  r.adventureGold += gold;
   // Marcado mesmo se a rede falhou: se o servidor registrou sem a resposta
   // chegar, o fim da corrida não contaria as teclas de novo.
   markErrorKeysMerged(waveKeys);
@@ -3398,7 +3485,7 @@ async function onWaveDefeated() {
   // avanço automático): entra agora, para o portão mostrar a vida real
   // com que o herói vai para a próxima onda.
   r.heroHp = Math.min(maxHeroHp(), r.heroHp + 5);
-  showWaveGate(r, wave);
+  showWaveGate(r, wave, { gold, creditNote });
 }
 // ---------- portão entre ondas (vazamento entre ondas, 4ª tentativa) ----------
 // Interstitial compacto no lugar da arena: onda vencida, vida do herói,
@@ -3409,12 +3496,18 @@ async function onWaveDefeated() {
 // entrada e nunca rearma liberação nenhuma (ver noteStaleInput). A próxima
 // onda só existe depois do toque em Continuar — não há corrida aqui, porque
 // não há avanço automático nem liberação por tempo.
-function showWaveGate(r, wave) {
+function showWaveGate(r, wave, reward) {
   const p = $("#rpg-panel");
   const hp = $("#rpg-hero-panel");
   if (hp) hp.innerHTML = "";
   const battleTotal = r.battleCorrect + r.battleErrors;
   const battleAcc = battleTotal ? Math.round((r.battleCorrect / battleTotal) * 100) : 100;
+  // C2: o portão mostra a recompensa da onda (ouro ganho e total do herói),
+  // como a tela de recompensa da campanha — antes, a vitória na onda não
+  // mostrava ouro nenhum.
+  const gold = reward ? (reward.gold || 0) : 0;
+  const creditNote = reward ? (reward.creditNote || "") : "";
+  const heroGold = (state.hero && state.hero.gold) || 0;
   p.innerHTML = `
     <div class="card highlight reward-enter" style="text-align:center">
       <h2>🌊 Onda ${wave} vencida!</h2>
@@ -3422,7 +3515,10 @@ function showWaveGate(r, wave) {
         <div class="stat"><b>${r.heroHp}/${maxHeroHp()}</b><span>Sua vida</span></div>
         <div class="stat"><b>${r.monstersDefeated}</b><span>Ondas vencidas</span></div>
         <div class="stat"><b>${battleAcc}%</b><span>Precisão nesta onda</span></div>
+        <div class="stat"><b>+${gold} 🪙</b><span>Ouro do herói</span></div>
       </div>
+      <p class="small muted">Ouro do herói: <b>${heroGold} 🪙</b></p>
+      ${creditNote ? `<p class="small" style="color:var(--gold)">${creditNote}</p>` : ""}
       <p class="muted">Respire — a próxima onda só começa quando você tocar em Continuar.</p>
       <div class="row" style="justify-content:center; margin-top:12px">
         <button class="btn" id="btn-wave-continue">🌊 Continuar — onda ${wave + 1}</button>
@@ -3481,9 +3577,23 @@ function inventoryHtml() {
   const items = getInventory();
   if (!items.length) return `<p class="small muted" style="margin-top:12px">Inventário vazio — derrote monstros para ganhar itens de saque. Os chefes sempre deixam um item.</p>`;
   const slotName = { arma: "Arma", armadura: "Armadura", amuleto: "Amuleto" };
-  const rows = items.map((it) => {
-    const rarity = (window.RPG_LOOT_RARITY || {})[it.rarity] || { label: it.rarity, color: "inherit" };
-    return `<div class="inv-item"><div><b style="color:${rarity.color}">${it.name}</b> <span class="small muted">(${rarity.label} · ${slotName[it.slot] || it.slot})</span><div class="small muted">${lootBonusText(it)}</div></div>${it.equipped ? `<span class="equipped-tag">✓ Equipado</span>` : `<button class="btn ghost small" data-equip="${it.id}">Equipar</button>`}</div>`;
+  // Itens idênticos (mesmo nome, raridade e slot) aparecem agrupados com
+  // a quantidade — antes, dois saques iguais listavam o mesmo nome duas
+  // vezes e pareciam um erro.
+  const groups = [];
+  for (const it of items) {
+    const key = `${it.name}|${it.rarity}|${it.slot}`;
+    const g = groups.find((x) => x.key === key);
+    if (g) g.items.push(it);
+    else groups.push({ key, name: it.name, rarity: it.rarity, slot: it.slot, items: [it] });
+  }
+  const rows = groups.map((g) => {
+    const it = g.items[0];
+    const rarity = (window.RPG_LOOT_RARITY || {})[g.rarity] || { label: g.rarity, color: "inherit" };
+    const equipped = g.items.some((x) => x.equipped);
+    const equipTarget = g.items.find((x) => !x.equipped) || it;
+    const qty = g.items.length > 1 ? ` <span class="small muted">×${g.items.length}</span>` : "";
+    return `<div class="inv-item"><div><b style="color:${rarity.color}">${g.name}</b>${qty} <span class="small muted">(${rarity.label} · ${slotName[g.slot] || g.slot})</span><div class="small muted">${lootBonusText(it)}</div></div>${equipped ? `<span class="equipped-tag">✓ Equipado</span>` : `<button class="btn ghost small" data-equip="${equipTarget.id}">Equipar</button>`}</div>`;
   }).join("");
   return `<h3 style="margin-top:14px">🎒 Seu inventário</h3>${rows}`;
 }
@@ -3668,7 +3778,7 @@ async function endGame() {
     if (game.mode === "diario") localStorage.setItem("md_daily_done", todayStr());
     // Sequência e conquistas do convidado, avaliadas sobre o progresso local.
     guestStreak = noteGuestPlayDay();
-    guestAch = checkGuestMatchAchievements(payload, { streakDays: guestStreak, hour: new Date().getHours(), matches: guest.length });
+    guestAch = checkGuestMatchAchievements(payload, { streakDays: guestStreak, hour: new Date().getHours(), matches: guestMatchesCount() });
     if (game.mode === "diario") guestDailyReward = dailyRewardFor(guestStreak, stars);
   }
   // A partida concluída conta na meta do dia (com conta ou sem). Nas ondas,
@@ -3697,8 +3807,15 @@ async function endGame() {
   $("#res-acc").textContent = acc + "%";
   $("#res-time").textContent = seconds.toFixed(1) + "s";
   $("#res-xp").textContent = "+" + xp;
+  // m12: os detalhes do resultado mostram os acertos e erros da partida.
+  const resHits = $("#res-hits");
+  if (resHits) resHits.textContent = game.correct;
+  const resErrors = $("#res-errors");
+  if (resErrors) resErrors.textContent = game.errors;
   const resXpLabel = $("#res-xp-label");
-  if (resXpLabel) resXpLabel.textContent = state.user ? "XP da conta" : "XP (convidado — crie uma conta para guardar)";
+  // m9: o valor é sempre XP da conta (o convidado também ganha e guarda
+  // no aparelho) — o texto longo de antes escondia o rótulo.
+  if (resXpLabel) resXpLabel.textContent = "XP da conta";
   const vs = ppm >= MOBILE_AVG_PPM ? "acima" : "abaixo";
   $("#res-ppm-explain").textContent = `PPM significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é ${MOBILE_AVG_PPM} PPM — você ficou ${vs} da média. PPM calculado sobre o tempo digitando: pausas longas não contam.`;
   const ach = saved ? (saved.newAchievements || []) : guestAch;
@@ -3758,7 +3875,7 @@ async function saveRpgResultInBackground(payload, accountXp) {
   localStorage.setItem("md_guest_results", JSON.stringify(guest.slice(-100)));
   mergeGuestErrorKeys(payload.errorKeys);
   // Conquistas da aventura para o convidado (mesmas regras do servidor).
-  showRpgEndAchievements(checkGuestMatchAchievements(payload, { streakDays: loadGuestStreak().streakDays, hour: new Date().getHours(), matches: guest.length }));
+  showRpgEndAchievements(checkGuestMatchAchievements(payload, { streakDays: loadGuestStreak().streakDays, hour: new Date().getHours(), matches: guestMatchesCount() }));
   if (typeof accountXp === "number") {
     addGuestAccountXp(accountXp);
     updateRpgEndAccountXp(accountXp);
@@ -3815,6 +3932,11 @@ function showRpgEnd({ ppm, acc, seconds, stars, xp, won, accountXp, worldId, end
   $("#rpg-end-damage").textContent = r ? r.damageDealt : 0;
   $("#rpg-end-crits").textContent = r ? r.crits : 0;
   $("#rpg-end-combo").textContent = r ? r.biggestCombo : 0;
+  // m12: os detalhes do fim da aventura mostram os acertos e erros.
+  const rpgEndHits = $("#rpg-end-hits");
+  if (rpgEndHits) rpgEndHits.textContent = game.correct;
+  const rpgEndErrors = $("#rpg-end-errors");
+  if (rpgEndErrors) rpgEndErrors.textContent = game.errors;
   $("#rpg-end-acc").textContent = acc + "%";
   $("#rpg-end-ppm").textContent = ppm;
   $("#rpg-end-time").textContent = seconds.toFixed(1) + "s";
@@ -3883,7 +4005,7 @@ async function renderProgress() {
     // abandonadas no meio, que não geram resultado.
     const battles = loadGuestBattles();
     const streak = currentStreakDays();
-    stats.innerHTML = `<div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div>${streak > 0 ? `<div class="stat"><b>${streak} 🔥</b><span>Dias seguidos</span></div>` : ""}${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}<div class="stat"><b>${guest.length}</b><span>Partidas</span></div>${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}`;
+    stats.innerHTML = `<div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div>${streak > 0 ? `<div class="stat"><b>${streak} 🔥</b><span>Dias seguidos</span></div>` : ""}${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}<div class="stat"><b>${guestMatchesCount()}</b><span>Partidas</span></div>${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}`;
     $("#records").innerHTML = recordRowsHtml(computeGuestRecords());
     $("#error-keys").innerHTML = renderErrorBars(JSON.parse(localStorage.getItem("md_guest_keys") || "{}"));
     // Conquistas também valem para o convidado (guardadas neste aparelho e
@@ -3978,7 +4100,10 @@ function drawChart(history) {
   const pts = history.slice(-30);
   const max = Math.max(60, ...pts.map((h) => h.ppm));
   const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent") || "#a9d6e5";
-  const padL = 48, padB = 24, padT = 12, padR = 40; // folga à direita para o último rótulo não ser cortado
+  // Com muitos pontos, os rótulos do eixo X alternam em duas linhas para
+  // não se sobreporem — por isso o espaço inferior (padB) cresce.
+  const twoRows = pts.length > 8;
+  const padL = 48, padB = twoRows ? 38 : 24, padT = 12, padR = 40; // folga à direita para o último rótulo não ser cortado
   const plotH = c.height - padT - padB;
   const yFor = (v) => c.height - padB - (v / max) * plotH;
   const xFor = (i) => padL + (i * (c.width - padL - padR)) / Math.max(1, pts.length - 1);
@@ -4008,28 +4133,33 @@ function drawChart(history) {
     const lx = Math.max(padL + 12, Math.min(c.width - padR - 12, x));
     ctx.fillText(String(h.ppm), lx, Math.max(y - 8, 11));
   });
-  // Rótulos do eixo X: a DATA real de cada partida (dd/mm), nunca "Partida N".
-  // O histórico chega com date "YYYY-MM-DD" — do servidor (/api/progress)
-  // e do convidado (payload salva date: todayStr()). Só um resultado
-  // antigo, salvo antes de existir o campo date, cai no "Partida N".
-  const labelFor = (h, i) => {
+  // Rótulos do eixo X: a DATA local (dd/mm) de CADA partida — nunca
+  // "Partida N". O histórico chega com date "YYYY-MM-DD" — do servidor
+  // (/api/progress) e do convidado (payload salva date: todayStr()). Um
+  // resultado antigo, salvo antes de existir o campo date, não tem data
+  // para mostrar e fica com "—": nenhuma data é inventada.
+  const labelFor = (h) => {
     if (h.date) {
       // "YYYY-MM-DD" (ou um ISO completo — corta na data antes de partir).
       const parts = String(h.date).slice(0, 10).split("-");
       if (parts.length === 3) return `${parts[2]}/${parts[1]}`;
       return String(h.date);
     }
-    return "Partida " + (i + 1);
+    return "—";
   };
-  // Poucas partidas: rotula TODAS (cabe sem sobrepor); muitas: primeira,
-  // do meio e última — o primeiro à esquerda, o último à direita.
-  const idxs = pts.length <= 6 ? pts.map((_, i) => i) : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
-  idxs.forEach((i, k) => {
-    ctx.textAlign = k === 0 ? "left" : k === idxs.length - 1 ? "right" : "center";
+  // TODOS os pontos são rotulados. Com poucos pontos, numa só linha; com
+  // muitos, alternando duas linhas (pares embaixo, ímpares acima) para os
+  // rótulos não se sobreporem. O primeiro fica à esquerda e o último à
+  // direita, para nenhum ser cortado na borda.
+  ctx.fillStyle = "#888";
+  ctx.font = "11px sans-serif";
+  pts.forEach((h, i) => {
+    ctx.textAlign = i === 0 ? "left" : i === pts.length - 1 ? "right" : "center";
     let x = xFor(i);
-    if (k === 0) x = Math.max(x, padL);
-    if (k === idxs.length - 1) x = Math.min(x, c.width - 4);
-    ctx.fillText(labelFor(pts[i], i), x, c.height - 6);
+    if (i === 0) x = Math.max(x, padL);
+    if (i === pts.length - 1) x = Math.min(x, c.width - 4);
+    const y = twoRows ? (i % 2 === 0 ? c.height - 6 : c.height - 19) : c.height - 6;
+    ctx.fillText(labelFor(h), x, y);
   });
 }
 

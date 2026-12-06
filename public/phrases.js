@@ -319,7 +319,7 @@ window.RPG_WORLDS = [
       { id: "rato", name: "Rato da Caverna", hp: 650, damage: 7, emoji: "🐀", model: "rato", lines: ["Squeak! Vou roer todas as suas letras!", "O queijo é meu, as letras também!", "Nham nham… suas palavras são crocantes!"] },
       { id: "morcego", name: "Morcego Sombrio", hp: 750, damage: 8, emoji: "🦇", model: "morcego", lines: ["O escuro é meu lar… e agora é seu fim!", "Flap flap! Não consegue me acertar no escuro, consegue?", "Seus erros ecoam pela caverna!"] },
       { id: "aranha", name: "Aranha Gigante", hp: 1000, damage: 9, emoji: "🕷️", model: "aranha", lines: ["Minha teia prende até as palavras mais rápidas!", "Oito patas, zero piedade.", "Você é só mais uma mosca no meu teclado!"] },
-      { id: "rei-rato", name: "Rei Rato", hp: 1200, damage: 10, emoji: "👑", model: "rei-rato", boss: true, lines: ["Ajoelhe-se diante do guardião da caverna!", "Minha coroa é feita de letras roubadas!", "Ninguém sai da minha caverna com as palavras!"],
+      { id: "rei-rato", name: "Rei Rato", hp: 1200, damage: 10, emoji: "🤴", model: "rei-rato", boss: true, lines: ["Ajoelhe-se diante do guardião da caverna!", "Minha coroa é feita de letras roubadas!", "Ninguém sai da minha caverna com as palavras!"],
         bossLine: "O guardião ergue sua coroa torta: “Minhas letras, minhas regras!”" },
     ],
   },

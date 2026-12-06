@@ -279,6 +279,18 @@ CREATE TABLE IF NOT EXISTS rpg_waves (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, adventure_id)
 );
+-- Recompensa de ouro/XP por onda vencida no modo Ondas: uma linha por onda
+-- (PK impede creditar a mesma onda duas vezes) e alimenta o teto diário
+-- de ouro junto com rpg_rewards (ver /api/rpg/wave).
+CREATE TABLE IF NOT EXISTS rpg_wave_rewards (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  adventure_id TEXT NOT NULL,
+  wave INTEGER NOT NULL,
+  gold INTEGER NOT NULL,
+  xp INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, adventure_id, wave)
+);
 -- Conduta do jogador no RPG (agregada por usuário; define o destino).
 -- heroic_battles: batalhas vencidas com minLife >= 0.5; acc_sum/acc_count:
 -- precisão média ponderada por batalha (média simples por batalha).

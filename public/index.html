@@ -55,9 +55,8 @@
 
     <div class="summary-strip" id="home-summary">
       <span class="summary-item" id="summary-streak">🔥 Comece hoje</span>
-      <span class="summary-item"><span id="summary-goal">🎯 Meta 0/3</span><span class="summary-bar"><i id="daily-goal-bar" style="transform:scaleX(0)"></i></span></span>
+      <span class="summary-item"><span id="summary-goal">🎯 Meta 0/3 · jogue 3 partidas</span><span class="summary-bar"><i id="daily-goal-bar" style="transform:scaleX(0)"></i></span></span>
       <span class="summary-item" id="summary-records">🏆 Sem recordes ainda</span>
-      <span class="summary-item" id="summary-wave" style="display:none"></span>
     </div>
 
     <h2 class="section-title">Escolha um modo</h2>
@@ -148,7 +147,12 @@
         <div class="stat"><b id="res-time">0s</b><span>Tempo</span></div>
         <div class="stat"><b id="res-xp">0</b><span id="res-xp-label">XP da conta</span></div>
       </div>
-      <details class="res-details"><summary>Ver detalhes</summary><p class="muted" id="res-ppm-explain" style="margin:8px 0 0"></p></details>
+      <details class="res-details"><summary>Ver detalhes</summary>
+        <div class="stats">
+          <div class="stat"><b id="res-hits">0</b><span>Acertos</span></div>
+          <div class="stat"><b id="res-errors">0</b><span>Erros</span></div>
+        </div>
+        <p class="muted" id="res-ppm-explain" style="margin:8px 0 0"></p></details>
       <p id="res-achievements"></p>
       <div class="row" style="justify-content:center; margin-top:14px">
         <button class="btn" id="btn-again">Jogar novamente</button>
@@ -181,6 +185,8 @@
           <div class="stat"><b id="rpg-end-damage">0</b><span>Dano causado</span></div>
           <div class="stat"><b id="rpg-end-crits">0</b><span>Críticos</span></div>
           <div class="stat"><b id="rpg-end-combo">0</b><span>Maior combo</span></div>
+          <div class="stat"><b id="rpg-end-hits">0</b><span>Acertos</span></div>
+          <div class="stat"><b id="rpg-end-errors">0</b><span>Erros</span></div>
           <div class="stat"><b id="rpg-end-time">0s</b><span>Tempo</span></div>
           <div class="stat"><b id="rpg-end-hero-level">1</b><span>Nível do herói</span></div>
         </div>
@@ -365,7 +371,7 @@
         <button class="btn ghost small" id="btn-toggle-vib">📳 Vibração: ligada</button>
       </div>
     </details>
-    <details class="card settings-group">
+    <details class="card settings-group" open>
       <summary><h2 style="margin:0; display:inline">⌨️ Digitação</h2></summary>
       <label class="field">Dificuldade das frases</label>
       <select class="text" id="set-difficulty">

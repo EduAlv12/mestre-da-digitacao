@@ -139,6 +139,17 @@ main {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   width: 100%;
 }
+/* Respiro acima da barra de abas (celular): a barra inferior (#tabbar)
+   é fixa e cobre o fim da página. Batalha, recompensa (que vive dentro
+   da tela de jogo), resultado final e mapa ganham um respiro extra no
+   fim — altura da barra + área segura + folga — para nada ficar
+   escondido atrás dela: nem a fileira de habilidades na batalha, nem o
+   botão "Ver resultado final" na recompensa, nem o fim do caminho no
+   mapa. No desktop a barra não existe e o espaço vira só um respiro a
+   mais no fim da página. */
+#view-play, #view-rpg-map, #view-result, #view-rpg-end {
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
 .view { display: none; }
 .view.active { display: block; animation: view-in .3s ease; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -343,10 +354,15 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 }
 .mode-group-head h3 { margin: 0; }
 .mode-group-head p { margin: 2px 0 0; }
+/* Dica de rolagem do trilho ("deslize →"): no celular o trilho corta o
+   último cartão de propósito (o "peek" convida a rolar), mas sem uma dica
+   explícita o corte parecia um erro — a dica some no desktop, onde o
+   trilho vira grade. */
+.rail-hint { margin-left: auto; font-size: .8rem; font-weight: 800; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 /* Trilho de cartões: rolagem horizontal por encaixe no celular, grade no desktop.
    O cartão tem 78% da largura para o próximo sempre aparecer um pouco
-   (o "peek" é o convite para rolar). A borda direita esmaece para deixar
-   claro que há mais cartões — e o espaço no fim do trilho (::after) é o
+   (o "peek" é o convite para rolar). A borda direita esmaece num fade
+   largo para deixar claro que há mais cartões — e o espaço no fim do trilho (::after) é o
    que faltava para o último cartão encaixar inteiro: antes, o ponto de
    encaixe dele ficava além do fim rolável e o navegador puxava o trilho
    de volta, deixando o último cartão cortado ("Palavras que Caem" pela
@@ -355,8 +371,8 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .mode-rail {
   display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
   padding: 4px 2px 12px; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent 100%);
 }
 .mode-rail::after { content: ""; flex: 0 0 22%; }
 .mode-rail .mode-tile { flex: 0 0 78%; scroll-snap-align: start; margin-bottom: 0; }
@@ -364,6 +380,7 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
   .mode-rail { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); overflow: visible; scroll-snap-type: none; padding: 0; -webkit-mask-image: none; mask-image: none; }
   .mode-rail::after { content: none; }
   .mode-rail .mode-tile { flex: none; }
+  .rail-hint { display: none; }
 }
 /* Entrada animada em cascata (atraso via --d inline). */
 @keyframes mode-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -731,6 +748,8 @@ body.hardcore-error main { animation: shake .3s; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
   padding: 4px 10px; font-size: .85rem; font-weight: 800;
 }
+/* Rótulo minúsculo do selo (Ouro, Poção…): antes só havia ícone + número. */
+.rpg-seal small { font-size: .68rem; font-weight: 700; color: var(--muted); }
 .combo-bar-wrap { margin-top: 14px; text-align: left; }
 .combo-bar { height: 12px; background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin-top: 4px; }
 .combo-bar i { display: block; height: 100%; width: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left center; transition: transform .2s ease; }

@@ -130,6 +130,10 @@ const WORLD_ORDER: WorldId[] = ["caverna", "floresta", "castelo"];
 // rebalanceamento do RPG, porque a campanha inteira no caminho do Herói
 // soma 940 de ouro — com 720 o abate final seria recusado com 429).
 const RPG_DAILY_GOLD_CAP = 960;
+// Recompensa por onda vencida no modo Ondas: igual a um abate comum da
+// caverna (primeiro monstro: 50 🪙 / 60 XP — ver RPG_WORLDS.caverna).
+// O cliente usa os mesmos valores como fallback local (WAVE_REWARD).
+const WAVE_REWARD = { gold: 50, xp: 60 };
 
 // ---------- destino do jogador (a conduta decide o chefe final) ----------
 
@@ -413,7 +417,13 @@ async function applyResult(
   }
   p.xp += xpEarned;
   p.level = levelForXp(p.xp);
-  p.matches += 1;
+  // M3 — "Partidas": uma por sessão concluída. Partidas clássicas (e
+  // diário etc.) contam no fim da partida, aqui. RPG e ondas NÃO contam
+  // aqui: cada batalha/onda vencida já conta 1 no ato do crédito (ver
+  // /api/rpg/reward e /api/rpg/wave) — somar o fim da sessão junto
+  // contaria a mesma sessão duas vezes, e uma corrida abandonada com
+  // vitórias sumiria do contador.
+  if (r.mode !== "rpg" && r.mode !== "ondas") p.matches += 1;
   p.bestPpm = Math.max(p.bestPpm, r.ppm);
   p.totalCorrect += r.correct ?? 0;
   p.totalErrors += r.errors ?? 0;
@@ -572,6 +582,7 @@ app.delete("/api/account", auth, async (req: AuthedRequest, res) => {
   await db.run("DELETE FROM rpg_rewards WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM rpg_worlds WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM rpg_waves WHERE user_id = ?", [userId]);
+  await db.run("DELETE FROM rpg_wave_rewards WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM rpg_conduct WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM hero_items WHERE user_id = ?", [userId]);
   await db.run("DELETE FROM progress WHERE user_id = ?", [userId]);
@@ -815,6 +826,10 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
     mergeErrorKeys(p, claimKeys);
     p.rpgBattles += claimRpgBattles;
     p.rpgWaveBattles += claimWaveBattles;
+    // M3: cada batalha/onda vencida do convidado é uma partida — como no
+    // crédito direto (as partidas rpg/ondas transferidas acima não somam
+    // em applyResult, então nada conta duas vezes).
+    p.matches += claimRpgBattles + claimWaveBattles;
     await saveProgress(userId, p);
   }
   // Conquistas e sequência de dias do convidado: entram na conta. Só ids
@@ -1171,7 +1186,9 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
       // abate) nunca chega aqui — o crédito já foi recusado antes — então
       // nem a batalha nem as teclas contam duas vezes. O teto diário de
       // ouro (429) também recusa antes: nessa batalha nada é registrado.
+      // M3: a batalha vencida é uma partida (ver applyResult).
       p.rpgBattles += 1;
+      p.matches += 1;
       mergeErrorKeys(p, errorKeys);
       p.gold += gold;
       p.heroXp += xp;
@@ -1264,11 +1281,56 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
     );
     const bestWave = Number(best?.best ?? 0);
     const news: string[] = [];
+    // C2: a onda vencida também paga ouro e XP do herói (WAVE_REWARD), sob
+    // o mesmo teto diário de ouro do RPG — antes, ondas não creditavam
+    // nada. O crédito é por onda NOVA (uma linha em rpg_wave_rewards por
+    // onda): reenviar a mesma onda não paga de novo. Se o teto diário já
+    // estourou, a recompensa da onda fica em 0 (ouro e XP) e o cliente
+    // avisa (capHit) — como o 429 da campanha — mas a vitória conta
+    // (batalha, teclas, meta): só a economia é barrada.
+    let goldCredited = 0;
+    let xpCredited = 0;
+    let capHit = false;
+    if (newWaves > 0) {
+      const camp = await tx.get<{ total: number }>(
+        "SELECT COALESCE(SUM(gold), 0) AS total FROM rpg_rewards WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
+        [userId, today],
+      );
+      const wav = await tx.get<{ total: number }>(
+        "SELECT COALESCE(SUM(gold), 0) AS total FROM rpg_wave_rewards WHERE user_id = ? AND substr(created_at, 1, 10) = ?",
+        [userId, today],
+      );
+      if (Number(camp?.total ?? 0) + Number(wav?.total ?? 0) + WAVE_REWARD.gold * newWaves > RPG_DAILY_GOLD_CAP) {
+        capHit = true;
+      } else {
+        const now = nowLocalIso();
+        for (let w = prevBest + 1; w <= adventureBest; w++) {
+          const ins = await tx.run(
+            "INSERT INTO rpg_wave_rewards (user_id, adventure_id, wave, gold, xp, created_at) VALUES (?, ?, ?, ?, ?, ?) " +
+              "ON CONFLICT (user_id, adventure_id, wave) DO NOTHING",
+            [userId, adventureId, w, WAVE_REWARD.gold, WAVE_REWARD.xp, today + " " + now.slice(11, 19)],
+          );
+          if (ins.changes === 1) {
+            goldCredited += WAVE_REWARD.gold;
+            xpCredited += WAVE_REWARD.xp;
+          }
+        }
+      }
+    }
     if (newWaves > 0 || bestWave >= 10) {
       const p = await getProgress(userId, tx);
       if (newWaves > 0) {
         p.rpgWaveBattles += newWaves;
+        // M3: cada onda vencida é uma partida (como cada batalha de RPG
+        // vencida) — a corrida abandonada depois não some do contador.
+        p.matches += newWaves;
         mergeErrorKeys(p, errorKeys);
+        p.gold += goldCredited;
+        p.heroXp += xpCredited;
+        while (p.heroXp >= p.heroLevel * 100) {
+          p.heroXp -= p.heroLevel * 100;
+          p.heroLevel += 1;
+        }
       }
       if (bestWave >= 10 && !p.achievements.includes("wave_10")) {
         p.achievements.push("wave_10");
@@ -1276,9 +1338,16 @@ app.post("/api/rpg/wave", auth, async (req: AuthedRequest, res) => {
       }
       await saveProgress(userId, p, tx);
     }
+    const p = await getProgress(userId, tx);
     return {
       bestWave,
       adventureBest,
+      gold: goldCredited,
+      xp: xpCredited,
+      goldTotal: p.gold,
+      heroLevel: p.heroLevel,
+      heroXp: p.heroXp,
+      capHit,
       newAchievements: news.map((id) => ({ id, name: ACHIEVEMENTS[id] ?? id })),
     };
   });
