@@ -93,26 +93,28 @@ const RPG_WORLDS: Record<string, { id: string; name: string; monsters: (string |
   caverna: {
     id: "caverna", name: "Caverna Sombria",
     monsters: ["Rato da Caverna", "Morcego Sombrio", "Aranha Gigante", "Rei Rato"],
-    gold: [40, 40, 40, 80],
-    xp: [45, 60, 75, 120],
+    gold: [50, 50, 50, 100],
+    xp: [60, 75, 90, 150],
   },
   floresta: {
     id: "floresta", name: "Floresta Encantada",
     monsters: ["Goblin Trapaceiro", "Lobo Cinzento", "Fada Sombria", "Ent Ancião"],
-    gold: [50, 50, 50, 100],
-    xp: [60, 75, 90, 150],
+    gold: [60, 60, 60, 120],
+    xp: [75, 90, 105, 180],
   },
   castelo: {
     id: "castelo", name: "Castelo Sombrio",
     monsters: ["Cavaleiro Caído", "Gárgula de Pedra", "Mago Negro", null],
-    gold: [60, 60, 60, 0],
-    xp: [75, 90, 105, 0],
+    gold: [70, 70, 70, 0],
+    xp: [90, 105, 120, 0],
   },
 };
 type WorldId = keyof typeof RPG_WORLDS;
 const WORLD_ORDER: WorldId[] = ["caverna", "floresta", "castelo"];
-// Teto diário de ouro de RPG por usuário: 720 (era 360; aumentado no RPG 2.0).
-const RPG_DAILY_GOLD_CAP = 720;
+// Teto diário de ouro de RPG por usuário: 960 (era 720; aumentado no
+// rebalanceamento do RPG, porque a campanha inteira no caminho do Herói
+// soma 940 de ouro — com 720 o abate final seria recusado com 429).
+const RPG_DAILY_GOLD_CAP = 960;
 
 // ---------- destino do jogador (a conduta decide o chefe final) ----------
 
@@ -161,8 +163,8 @@ function destinyFor(c: Conduct): "heroi" | "sobrevivente" {
 // verdadeiro sem ter o caminho 'heroi' é rejeitado com 400.
 function finalBossFor(path: "heroi" | "sobrevivente") {
   return path === "heroi"
-    ? { id: "dragao-sombras", name: "Dragão das Sombras", hp: 1000, gold: 150, xp: 220, ending: "verdadeiro" }
-    : { id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 650, gold: 80, xp: 120, ending: "sobrevivente" };
+    ? { id: "dragao-sombras", name: "Dragão das Sombras", hp: 1500, gold: 180, xp: 260, ending: "verdadeiro" }
+    : { id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 1100, gold: 100, xp: 150, ending: "sobrevivente" };
 }
 
 // ---------- loot (itens de batalha) ----------
@@ -384,6 +386,14 @@ async function applyResult(
     p.streakDays = 1;
   }
   p.lastPlayDate = today;
+  // Prêmio diário progressivo: completar o Desafio Diário com 2+ estrelas
+  // vale mais quanto maior a sequência de dias seguidos (+5 XP e +5 🪙 por
+  // dia além do primeiro, até +20 XP e +25 🪙). A sequência já foi
+  // atualizada acima, então o bônus usa o valor de hoje.
+  if (r.mode === "diario" && stars >= 2) {
+    xpEarned += Math.min(20, Math.max(0, p.streakDays - 1) * 5);
+    p.gold += Math.min(25, Math.max(0, p.streakDays - 1) * 5);
+  }
   p.xp += xpEarned;
   p.level = levelForXp(p.xp);
   p.matches += 1;
@@ -562,6 +572,10 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
      FROM results WHERE user_id = ? AND mode = 'rpg'`,
     [req.userId],
   );
+  const matchesTodayRow = await db.get<Row>(
+    "SELECT COUNT(*) AS n FROM results WHERE user_id = ? AND date(created_at) = date('now')",
+    [req.userId],
+  );
   const settings = await db.get<Row>("SELECT * FROM settings WHERE user_id = ?", [req.userId]);
   // RPG 2.0: mundos concluídos, melhor onda, conduta/destino e chefe final.
   const worldsRows = await db.all<Row>(
@@ -590,6 +604,8 @@ app.get("/api/progress", auth, async (req: AuthedRequest, res) => {
   const destinyPath = destinyFor(conduct);
   res.json({
     ...p,
+    // Partidas concluídas hoje (para a meta diária da Início).
+    matchesToday: Number(matchesTodayRow?.n ?? 0),
     rpgWins: Number(rpgStats?.wins ?? 0),
     rpgBestKills: Number(rpgStats?.best_kills ?? 0),
     rpgBestWave: Number(bestWaveRow?.best ?? 0),
@@ -731,6 +747,31 @@ app.post("/api/claim", auth, async (req: AuthedRequest, res) => {
     p.rpgBattles += claimRpgBattles;
     p.rpgWaveBattles += claimWaveBattles;
     await saveProgress(userId, p);
+  }
+  // Conquistas e sequência de dias do convidado: entram na conta. Só ids
+  // conhecidos entram; a sequência só é adotada se ainda estiver viva
+  // (último dia jogado hoje ou ontem) — uma sequência antiga e quebrada
+  // não volta. Fica a maior das duas sequências.
+  const claimAchievements = Array.isArray(req.body?.achievements) ? req.body.achievements : [];
+  const validClaimAch = claimAchievements.filter(
+    (id: unknown): id is string => typeof id === "string" && Object.prototype.hasOwnProperty.call(ACHIEVEMENTS, id),
+  );
+  const claimStreak = req.body?.streak;
+  const gsDays = Math.max(0, Math.min(365, Math.round(Number(claimStreak?.streakDays) || 0)));
+  const gsLast = typeof claimStreak?.lastPlayDate === "string" ? claimStreak.lastPlayDate : "";
+  const yesterday = todayStr(new Date(Date.now() - 86400000));
+  const streakAlive = gsDays > 0 && /^\d{4}-\d{2}-\d{2}$/.test(gsLast) && (gsLast === todayStr() || gsLast === yesterday);
+  if (validClaimAch.length || streakAlive) {
+    const p = await getProgress(userId);
+    let changed = false;
+    for (const id of validClaimAch) {
+      if (!p.achievements.includes(id)) { p.achievements.push(id); changed = true; }
+    }
+    if (streakAlive) {
+      if (gsDays > p.streakDays) { p.streakDays = gsDays; changed = true; }
+      if (!p.lastPlayDate || gsLast > p.lastPlayDate) { p.lastPlayDate = gsLast; changed = true; }
+    }
+    if (changed) await saveProgress(userId, p);
   }
   // O diário foi feito como convidado mas a partida não veio nos resultados:
   // marca como feito na conta sem premiar de novo.
@@ -894,7 +935,7 @@ app.post("/api/heartbeat", auth, async (req: AuthedRequest, res) => {
 // Credita UM abate de monstro: ouro e XP do herói fixos por mundo e por
 // abate (ver RPG_WORLDS; o chefe do castelo segue o destino do jogador).
 // Os abates de uma aventura são sequenciais (1, 2, 3, 4) e cada um só é
-// creditado uma vez; há um teto de 720 de ouro de RPG por usuário por dia.
+// creditado uma vez; há um teto de 960 de ouro de RPG por usuário por dia.
 // O corpo aceita ainda a conduta da batalha — minLife (menor fração de vida
 // do herói, 0..1), accuracy (precisão da batalha, 0..100) e flawless (true
 // quando o mundo foi terminado com a vida cheia) — que alimenta o destino.
@@ -994,7 +1035,7 @@ app.post("/api/rpg/reward", auth, async (req: AuthedRequest, res) => {
         [userId, todayStr()],
       );
       if (Number(cap?.total ?? 0) + gold > RPG_DAILY_GOLD_CAP) {
-        throw new ApiError(429, "Limite diário de ouro de RPG atingido (720 por dia).");
+        throw new ApiError(429, "Limite diário de ouro de RPG atingido (960 por dia).");
       }
       const now = nowLocalIso();
       await tx.run(

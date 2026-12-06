@@ -163,6 +163,55 @@ window.PHRASES = [
 "O estudante apresentou o projeto final",
 ];
 
+// Dificuldade Fácil: frases curtas e simples, com palavras do dia a dia.
+window.PHRASES_FACIL = [
+"O sol brilha no céu",
+"O gato dorme no sofá",
+"A mãe fez um bolo",
+"O menino corre no parque",
+"A água do rio é fria",
+"O pão está quente",
+"A flor é vermelha",
+"O livro está na mesa",
+"A lua brilha à noite",
+"O cão late no portão",
+"A escola abre cedo",
+"O vento é bem fresco",
+"A menina canta alegre",
+"O trem passa na ponte",
+"O peixe nada no lago",
+"A casa tem um jardim",
+"O bebê dorme tranquilo",
+"A bola rola na grama",
+"O café está pronto",
+"O dia está bonito",
+];
+
+// Dificuldade Difícil: frases longas, com vocabulário menos comum,
+// orações subordinadas e pontuação — para quem já digita com fluência.
+window.PHRASES_DIFICIL = [
+"Apesar da tempestade inesperada, os pescadores regressaram ao porto antes do amanhecer, exaustos mas aliviados",
+"O bibliotecário organizou meticulosamente os manuscritos raros, separando-os por século, autor e procedência",
+"Quando a orquestra iniciou o último movimento da sinfonia, o silêncio absoluto tomou conta da plateia emocionada",
+"A engenheira revisou os cálculos estruturais da ponte suspensa, conferindo cada medida com precisão milimétrica",
+"Durante a expedição arqueológica no deserto, os pesquisadores descobriram fragmentos de cerâmica com mais de dois mil anos",
+"O julgamento prosseguiu por horas, com testemunhas contraditórias, documentos extraviados e advogados visivelmente impacientes",
+"Embora o experimento tivesse falhado três vezes consecutivas, a cientista insistiu na hipótese e refez todos os procedimentos",
+"A correspondência diplomática, redigida em linguagem extremamente formal, atravessou fronteiras e chegou com semanas de atraso",
+"O artesão esculpiu pacientemente a madeira de lei, transformando um tronco bruto numa escultura de traços surpreendentemente delicados",
+"Na conferência internacional sobre mudanças climáticas, os delegados debateram metas ambiciosas e prazos considerados irrealistas",
+"O fotógrafo aguardou o instante exato em que a luz dourada do entardecer atravessaria as nuvens sobre o vale silencioso",
+"Depois de décadas de pesquisa em arquivos esquecidos, o historiador reconstruiu a trajetória da família fundadora da cidade",
+"A pianista executou a peça mais desafiadora do repertório sem partitura, sob os olhares atentos de uma plateia exigente",
+"O jardim botânico abriga espécies raríssimas, catalogadas por botânicos que dedicaram a vida inteira ao estudo das plantas",
+"Ao analisar minuciosamente o contrato, o advogado identificou cláusulas ambíguas que poderiam gerar interpretações conflitantes",
+"A travessia do oceano, marcada por ventos contrários e mar revolto, exigiu da tripulação coragem, disciplina e resistência incomuns",
+"O professor explicou, com exemplos retirados da vida cotidiana, por que a teoria da relatividade transformou a física moderna",
+"Entre os escombros da antiga biblioteca, os voluntários resgataram livros preciosos que se acreditava perdidos para sempre",
+"A astrônoma detectou, naquela madrugada fria e sem lua, um sinal fraco e intermitente vindo de uma galáxia distante",
+"O cozinheiro harmonizou ingredientes aparentemente incompatíveis e criou um prato que surpreendeu até os críticos mais severos",
+];
+
 window.WORDS = [
 "casa","livro","mesa","sol","lua","mar","rio","flor","pão","café","rua","praça","escola","amigo","tempo","vento","chuva","noite","dia","tarde","manhã","jardim","carta","bolo","gato","cão","peixe","barco","trem","ônibus","ponte","torre","porta","janela","cadeira","papel","caneta","lápis","caderno","mochila","sapato","roupa","festa","música","dança","filme","teatro","praia","campo","monte","vale","cidade","bairro","feira","loja","mercado","padaria","igreja","museu","parque","cinema","rádio","revista","jornal","foto","viagem","estrada","farol","ilha","porto","aeroporto","estação","bilhete","passagem","dinheiro","presente","família","irmão","irmã","pai","mãe","filho","filha","avó","avô","neto","neta","primo","prima","vizinho","professor","aluno","médico","cozinheiro","jardineiro","pescador","carteiro","vendedor","mecânico","bailarina","costureira","padeiro","artista","poeta","cantor","atleta","juiz","engenheiro",
 ];
@@ -249,39 +298,39 @@ window.DAILY = [
 ];
 
 window.MONSTERS = [
-  { name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", taunt: "Squeak! Vou roer todas as suas letras!" },
-  { name: "Goblin Trapaceiro", hp: 420, damage: 10, emoji: "👺", taunt: "Hehe! Suas letras são minhas agora!" },
-  { name: "Dragão das Sombras", hp: 600, damage: 12, emoji: "🐉", taunt: "ROAR! Ninguém passa pelo último guardião!" },
+  { name: "Rato da Caverna", hp: 600, damage: 7, emoji: "🐀", taunt: "Squeak! Vou roer todas as suas letras!" },
+  { name: "Goblin Trapaceiro", hp: 840, damage: 9, emoji: "👺", taunt: "Hehe! Suas letras são minhas agora!" },
+  { name: "Dragão das Sombras", hp: 1500, damage: 14, emoji: "🐉", taunt: "ROAR! Ninguém passa pelo último guardião!" },
 ];
 
 // ---------- Aventura RPG 2.0: mundos, monstros, história e destino ----------
 // Três mundos em sequência (Caverna → Floresta → Castelo), cada um com 3
 // monstros + 1 chefe. O chefe do mundo 3 (o Dragão) depende da conduta do
 // jogador durante a campanha (ver RPG_DESTINY_RULE em app.js): quem chega
-// como "Herói" enfrenta o Dragão das Sombras de verdade (1000 de vida);
-// quem chega como "Sobrevivente" enfrenta o Dragão Enfraquecido (650).
+// como "Herói" enfrenta o Dragão das Sombras de verdade (1500 de vida);
+// quem chega como "Sobrevivente" enfrenta o Dragão Enfraquecido (1100).
 window.RPG_WORLDS = [
   {
     id: "caverna", name: "Caverna Sombria", color: "#b9a7d6", colorDeep: "#7c6aa8",
     story: "Dizem que um guardião sombrio rouba as palavras de quem passa pela caverna. Seu teclado é sua espada — recupere cada letra.",
-    rewardGold: [40, 40, 40, 80], rewardXp: [45, 60, 75, 120],
+    rewardGold: [50, 50, 50, 100], rewardXp: [60, 75, 90, 150],
     enemies: [
-      { id: "rato", name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", model: "rato", lines: ["Squeak! Vou roer todas as suas letras!", "O queijo é meu, as letras também!", "Nham nham… suas palavras são crocantes!"] },
-      { id: "morcego", name: "Morcego Sombrio", hp: 340, damage: 9, emoji: "🦇", model: "morcego", lines: ["O escuro é meu lar… e agora é seu fim!", "Flap flap! Não consegue me acertar no escuro, consegue?", "Seus erros ecoam pela caverna!"] },
-      { id: "aranha", name: "Aranha Gigante", hp: 400, damage: 10, emoji: "🕷️", model: "aranha", lines: ["Minha teia prende até as palavras mais rápidas!", "Oito patas, zero piedade.", "Você é só mais uma mosca no meu teclado!"] },
-      { id: "rei-rato", name: "Rei Rato", hp: 550, damage: 12, emoji: "👑", model: "rei-rato", boss: true, lines: ["Ajoelhe-se diante do guardião da caverna!", "Minha coroa é feita de letras roubadas!", "Ninguém sai da minha caverna com as palavras!"],
+      { id: "rato", name: "Rato da Caverna", hp: 600, damage: 7, emoji: "🐀", model: "rato", lines: ["Squeak! Vou roer todas as suas letras!", "O queijo é meu, as letras também!", "Nham nham… suas palavras são crocantes!"] },
+      { id: "morcego", name: "Morcego Sombrio", hp: 680, damage: 8, emoji: "🦇", model: "morcego", lines: ["O escuro é meu lar… e agora é seu fim!", "Flap flap! Não consegue me acertar no escuro, consegue?", "Seus erros ecoam pela caverna!"] },
+      { id: "aranha", name: "Aranha Gigante", hp: 760, damage: 9, emoji: "🕷️", model: "aranha", lines: ["Minha teia prende até as palavras mais rápidas!", "Oito patas, zero piedade.", "Você é só mais uma mosca no meu teclado!"] },
+      { id: "rei-rato", name: "Rei Rato", hp: 820, damage: 10, emoji: "👑", model: "rei-rato", boss: true, lines: ["Ajoelhe-se diante do guardião da caverna!", "Minha coroa é feita de letras roubadas!", "Ninguém sai da minha caverna com as palavras!"],
         bossLine: "O guardião ergue sua coroa torta: “Minhas letras, minhas regras!”" },
     ],
   },
   {
     id: "floresta", name: "Floresta Encantada", color: "#8fd6a8", colorDeep: "#3d8b5f",
     story: "A floresta escureceu quando o seu guardião adormeceu sob um feitiço. Atravesse-a com cuidado: nem tudo o que brilha é amigo.",
-    rewardGold: [50, 50, 50, 100], rewardXp: [60, 75, 90, 150],
+    rewardGold: [60, 60, 60, 120], rewardXp: [75, 90, 105, 180],
     enemies: [
-      { id: "goblin", name: "Goblin Trapaceiro", hp: 420, damage: 10, emoji: "👺", model: "goblin", lines: ["Hehe! Suas letras são minhas agora!", "Troco suas palavras por… nada! Hehe!", "Errou? Que pena… para você!"] },
-      { id: "lobo", name: "Lobo Cinzento", hp: 480, damage: 11, emoji: "🐺", model: "lobo", lines: ["Auuuu! A floresta inteira ouviu seu erro!", "Minhas presas são mais rápidas que seus dedos!", "Fuja, tecladista… fuja!"] },
-      { id: "fada", name: "Fada Sombria", hp: 520, damage: 12, emoji: "🧚", model: "fada", lines: ["Meu pó mágico embaralha suas letras!", "Brilho bonito, coração sombrio.", "Você digitou… errado. De novo. Que feitiço!"] },
-      { id: "ent", name: "Ent Ancião", hp: 700, damage: 14, emoji: "🌳", model: "ent", boss: true, lines: ["Quem ousa acordar a floresta?", "Minhas raízes guardam mil palavras perdidas.", "Cresci por cem anos… e você não passa daqui!"],
+      { id: "goblin", name: "Goblin Trapaceiro", hp: 840, damage: 9, emoji: "👺", model: "goblin", lines: ["Hehe! Suas letras são minhas agora!", "Troco suas palavras por… nada! Hehe!", "Errou? Que pena… para você!"] },
+      { id: "lobo", name: "Lobo Cinzento", hp: 920, damage: 10, emoji: "🐺", model: "lobo", lines: ["Auuuu! A floresta inteira ouviu seu erro!", "Minhas presas são mais rápidas que seus dedos!", "Fuja, tecladista… fuja!"] },
+      { id: "fada", name: "Fada Sombria", hp: 1000, damage: 11, emoji: "🧚", model: "fada", lines: ["Meu pó mágico embaralha suas letras!", "Brilho bonito, coração sombrio.", "Você digitou… errado. De novo. Que feitiço!"] },
+      { id: "ent", name: "Ent Ancião", hp: 1180, damage: 12, emoji: "🌳", model: "ent", boss: true, lines: ["Quem ousa acordar a floresta?", "Minhas raízes guardam mil palavras perdidas.", "Cresci por cem anos… e você não passa daqui!"],
         bossLine: "O guardião abre os olhos de casca: “Quem ousa acordar a floresta?”" },
     ],
   },
@@ -290,14 +339,14 @@ window.RPG_WORLDS = [
     story: "No alto do castelo, o último guardião guarda a última palavra. Suba as torres, derrote seus guardiões e enfrente o chefe final.",
     // O chefe do castelo é dinâmico (RPG_FINAL_BOSSES): as recompensas
     // dele vêm do destino do jogador, não desta tabela.
-    rewardGold: [60, 60, 60, 0], rewardXp: [75, 90, 105, 0],
+    rewardGold: [70, 70, 70, 0], rewardXp: [90, 105, 120, 0],
     enemies: [
-      { id: "cavaleiro", name: "Cavaleiro Caído", hp: 600, damage: 12, emoji: "🛡️", model: "cavaleiro", lines: ["Minha honra caiu… mas minha espada, não!", "Um cavaleiro nunca erra uma letra. Você erra.", "Passe por mim, se seus dedos aguentarem!"] },
-      { id: "gargula", name: "Gárgula de Pedra", hp: 680, damage: 13, emoji: "🗿", model: "gargula", lines: ["Pedra não sente dor. Você sente.", "Vigiei este castelo por trezentos anos.", "Seus erros ecoam nas minhas asas de pedra!"] },
-      { id: "mago", name: "Mago Negro", hp: 760, damage: 14, emoji: "🧙", model: "mago", lines: ["Meus feitiços trocam suas letras de lugar!", "O livro negro já escreveu o seu fim!", "Abracadabra… errou de novo!"] },
+      { id: "cavaleiro", name: "Cavaleiro Caído", hp: 1060, damage: 11, emoji: "🛡️", model: "cavaleiro", lines: ["Minha honra caiu… mas minha espada, não!", "Um cavaleiro nunca erra uma letra. Você erra.", "Passe por mim, se seus dedos aguentarem!"] },
+      { id: "gargula", name: "Gárgula de Pedra", hp: 1160, damage: 12, emoji: "🗿", model: "gargula", lines: ["Pedra não sente dor. Você sente.", "Vigiei este castelo por trezentos anos.", "Seus erros ecoam nas minhas asas de pedra!"] },
+      { id: "mago", name: "Mago Negro", hp: 1260, damage: 13, emoji: "🧙", model: "mago", lines: ["Meus feitiços trocam suas letras de lugar!", "O livro negro já escreveu o seu fim!", "Abracadabra… errou de novo!"] },
       // O chefe do mundo 3 é dinâmico (ver RPG_FINAL_BOSS em app.js):
-      // Herói → Dragão das Sombras (1000); Sobrevivente → Dragão Enfraquecido (650).
-      { id: "dragao", name: "Dragão das Sombras", hp: 900, damage: 16, emoji: "🐉", model: "dragao", boss: true, lines: ["ROAR! Ninguém passa pelo último guardião!", "Minhas chamas devoram palavras inteiras!", "O castelo inteiro treme com meu rugido!"],
+      // Herói → Dragão das Sombras (1500); Sobrevivente → Dragão Enfraquecido (1100).
+      { id: "dragao", name: "Dragão das Sombras", hp: 1500, damage: 14, emoji: "🐉", model: "dragao", boss: true, lines: ["ROAR! Ninguém passa pelo último guardião!", "Minhas chamas devoram palavras inteiras!", "O castelo inteiro treme com meu rugido!"],
         bossLine: "O último guardião desce em chamas: “Um herói de verdade… enfim, um oponente digno!”" },
     ],
   },
@@ -305,20 +354,20 @@ window.RPG_WORLDS = [
 
 // Chefes finais do mundo 3, conforme o caminho do jogador (destino).
 // Valores idênticos aos do servidor (finalBossFor): Herói → Dragão das
-// Sombras (1000 de vida, 150 de ouro, 220 de XP, final verdadeiro);
-// Sobrevivente → Dragão Enfraquecido (650 de vida, 80 de ouro, 120 de XP).
+// Sombras (1500 de vida, 180 de ouro, 260 de XP, final verdadeiro);
+// Sobrevivente → Dragão Enfraquecido (1100 de vida, 100 de ouro, 150 de XP).
 window.RPG_FINAL_BOSSES = {
   heroi: {
-    id: "dragao-sombras", name: "Dragão das Sombras", hp: 1000, damage: 16, emoji: "🐉", model: "dragao", boss: true,
+    id: "dragao-sombras", name: "Dragão das Sombras", hp: 1500, damage: 14, emoji: "🐉", model: "dragao", boss: true,
     lines: ["ROAR! Um herói de verdade… enfim, um oponente digno!", "Você chegou sem nunca cair. Impressionante… e imperdoável!"],
     bossLine: "O último guardião desce em chamas, em toda a sua força: “Você chegou inteiro até aqui. Então venha — o final verdadeiro espera!”",
-    rewardGold: 150, rewardXp: 220, ending: "verdadeiro",
+    rewardGold: 180, rewardXp: 260, ending: "verdadeiro",
   },
   sobrevivente: {
-    id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 650, damage: 12, emoji: "🐉", model: "dragao-fraco", boss: true,
+    id: "dragao-enfraquecido", name: "Dragão Enfraquecido", hp: 1100, damage: 11, emoji: "🐉", model: "dragao-fraco", boss: true,
     lines: ["Você veio… mesmo cansado… venha, termine isto.", "Minhas chamas já não queimam como antes… mas ainda queimam."],
     bossLine: "O último guardião se arrasta, ferido e sem fôlego: “Você chegou… arrastando-se como eu. Termine isto — um de nós dois cai hoje.”",
-    rewardGold: 80, rewardXp: 120, ending: "sobrevivente",
+    rewardGold: 100, rewardXp: 150, ending: "sobrevivente",
   },
 };
 

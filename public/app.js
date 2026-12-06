@@ -12,12 +12,34 @@ const MODES = [
   { id: "tempo", name: "Contra o Tempo", diff: "Médio", info: "60 s · várias frases", icon: "⏱️", stars: 2, group: "rapido", goal: "Digite o máximo de frases em 60 segundos.", desc: "60 segundos para digitar o máximo de frases que conseguir. Velocidade conta." },
   { id: "rapida", name: "Partida Rápida", diff: "Fácil", info: "30 s · aquecimento", icon: "⚡", stars: 1, group: "rapido", goal: "Aqueça os dedos em 30 segundos.", desc: "30 segundos de aquecimento, direto da tela inicial com o botão Partida Rápida." },
   { id: "caindo", name: "Palavras que Caem", diff: "Difícil", info: "90 s · 3 vidas", icon: "🌧️", stars: 3, group: "rapido", goal: "Digite cada palavra antes que ela caia.", desc: "As palavras caem na tela: digite cada uma antes que chegue ao chão. Você tem 3 vidas." },
-  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, group: "aventura", goal: "Um texto por dia, valendo de 30 a 60 XP.", desc: "Um texto por dia, valendo de 30 a 60 XP. Só pode ser feito uma vez por dia." },
+  { id: "diario", name: "Desafio Diário", diff: "Médio", info: "1 frase · 1× por dia", icon: "⭐", stars: 2, group: "aventura", goal: "Um texto por dia, valendo de 30 a 60 XP — mais bônus pela sequência de dias.", desc: "Um texto por dia, valendo de 30 a 60 XP, mais um bônus que cresce com sua sequência de dias seguidos. Só pode ser feito uma vez por dia." },
   { id: "rpg", name: "Aventura RPG", diff: "Difícil", info: "3 mundos · 12 monstros", icon: "⚔️", stars: 3, group: "aventura", goal: "Derrote monstros digitando: cada letra é um ataque.", desc: "Três mundos no mapa da aventura: cada letra certa ataca, cada erro sofre contra-ataque." },
   { id: "ondas", name: "Ondas Infinitas", diff: "Difícil", info: "Sem fim · cada onda mais forte", icon: "🌊", stars: 3, group: "aventura", goal: "Monstros sem fim, cada onda mais forte.", desc: "Monstros sem fim, um atrás do outro, cada onda mais forte. Quanto tempo você aguenta?", hiddenFromHome: true },
   { id: "teclas", name: "Treino de Teclas", diff: "Fácil", info: "Até 6 teclas", icon: "🎯", stars: 1, group: "treino", goal: "Pratique as letras que você mais erra.", desc: "Pratique as letras que você mais erra. Até 6 teclas pré-selecionadas do seu perfil de erros." },
   { id: "numeros", name: "Números e Pontuação", diff: "Médio", info: "3 frases", icon: "🔢", stars: 2, group: "treino", goal: "Códigos, valores e datas com segurança.", desc: "Códigos, valores, datas e frases formais — para digitar números e sinais com segurança." },
 ];
+
+const DIFFICULTIES = [
+  { id: "facil", name: "Fácil", desc: "frases curtas e simples" },
+  { id: "medio", name: "Médio", desc: "frases do dia a dia" },
+  { id: "dificil", name: "Difícil", desc: "frases longas e palavras menos comuns" },
+];
+// Banco de frases conforme a dificuldade escolhida (salva nas
+// configurações): Fácil usa PHRASES_FACIL, Difícil usa PHRASES_DIFICIL e
+// Médio usa o banco principal PHRASES. Vale para os modos que sorteiam
+// frases (Clássico, Contra o Tempo, Partida Rápida, RPG e Ondas); Diário,
+// Números e Treino de Teclas têm banco próprio e não mudam.
+function phrasesForDifficulty() {
+  const d = state.settings.difficulty || "medio";
+  if (d === "facil") return window.PHRASES_FACIL || window.PHRASES;
+  if (d === "dificil") return window.PHRASES_DIFICIL || window.PHRASES;
+  return window.PHRASES;
+}
+function setDifficulty(id) {
+  if (!DIFFICULTIES.some((d) => d.id === id)) return;
+  state.settings.difficulty = id;
+  persistSettings();
+}
 
 const THEMES = [
   { id: "noite-laranja", name: "Noite Azul Bebê" },
@@ -50,7 +72,7 @@ const SHOP_COSTS = { weapon: [50, 120, 250, 500], armor: [50, 120, 250, 500], po
 const RPG_KILL_HEAL = 10;   // vida recuperada ao derrotar um monstro
 const POTION_HEAL = 30;     // vida recuperada por poção
 const POTION_BIG_HEAL = 60; // vida recuperada por poção grande
-const RPG_DAILY_GOLD_CAP = 720;
+const RPG_DAILY_GOLD_CAP = 960;
 function heroLevelNeed(level) { return level * 100; }
 // Nível da conta a partir do XP total (mesma fórmula do servidor).
 function accountLevelForXp(xp) { return Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1; }
@@ -110,9 +132,9 @@ function worldKillReward(worldId, killIndex) {
 // Faixa de recompensa por monstro de um mundo, para exibição no cartão do
 // mundo (mapa). O 4º lugar da tabela do castelo é 0 porque o chefe final é
 // dinâmico (RPG_FINAL_BOSSES): o teto usa a MAIOR recompensa dos dois
-// chefes finais (Dragão das Sombras, 150 🪙 / 220 XP) — nunca o 0 da
-// tabela. Valores conferidos com o servidor (finalBossFor): Herói 150/220,
-// Sobrevivente 80/120.
+// chefes finais (Dragão das Sombras, 180 🪙 / 260 XP) — nunca o 0 da
+// tabela. Valores conferidos com o servidor (finalBossFor): Herói 180/260,
+// Sobrevivente 100/150.
 function worldRewardRange(worldId) {
   const w = worldById(worldId);
   if (!w) return { goldMin: 0, goldMax: 0, xpMin: 0, xpMax: 0 };
@@ -275,6 +297,172 @@ function addGuestAccountXp(n) {
   saveGuestAccount(a);
   return a;
 }
+
+// ---------- sequência diária do convidado (mesma regra do servidor) ----------
+// Dias seguidos com ao menos uma partida, guardados neste aparelho. O dia
+// de hoje só conta uma vez; ontem soma +1; um intervalo maior recomeça em 1.
+// A sequência só vale enquanto o último dia jogado for hoje ou ontem —
+// depois disso ela está quebrada e volta a 0 na exibição (o servidor zera
+// no próximo jogo; aqui o valor guardado fica, mas não é mostrado).
+function loadGuestStreak() {
+  try {
+    const s = JSON.parse(localStorage.getItem("md_guest_streak") || "null") || {};
+    return {
+      streakDays: Math.max(0, Math.round(Number(s.streakDays) || 0)),
+      lastPlayDate: typeof s.lastPlayDate === "string" ? s.lastPlayDate : null,
+    };
+  } catch { return { streakDays: 0, lastPlayDate: null }; }
+}
+function saveGuestStreak(s) { localStorage.setItem("md_guest_streak", JSON.stringify(s)); }
+function noteGuestPlayDay() {
+  const s = loadGuestStreak();
+  const today = todayStr();
+  if (s.lastPlayDate === today) return s.streakDays;
+  if (s.lastPlayDate) {
+    const diff = Math.round((new Date(today + "T00:00:00Z").getTime() - new Date(s.lastPlayDate + "T00:00:00Z").getTime()) / 86400000);
+    s.streakDays = diff === 1 ? s.streakDays + 1 : 1;
+  } else {
+    s.streakDays = 1;
+  }
+  s.lastPlayDate = today;
+  saveGuestStreak(s);
+  return s.streakDays;
+}
+function lastPlayDateStr() {
+  if (state.user) return (state.progress && state.progress.lastPlayDate) || null;
+  return loadGuestStreak().lastPlayDate;
+}
+// Sequência VIVA (0 se quebrada): o valor guardado só vale se o último dia
+// jogado foi hoje ou ontem. Sem isso, uma sequência antiga apareceria como
+// se ainda estivesse de pé.
+function currentStreakDays() {
+  const s = state.user ? ((state.progress && state.progress.streakDays) || 0) : loadGuestStreak().streakDays;
+  const last = lastPlayDateStr();
+  if (!last) return 0;
+  const today = todayStr();
+  const diff = Math.round((new Date(today + "T00:00:00Z").getTime() - new Date(last + "T00:00:00Z").getTime()) / 86400000);
+  if (diff > 1) return 0;
+  return s;
+}
+// Sequência que o jogador terá ao completar uma partida hoje: a de hoje
+// (se já jogou), +1 (se jogou ontem) ou 1 (se a sequência estava quebrada).
+function streakAfterToday() {
+  const today = todayStr();
+  const last = lastPlayDateStr();
+  const s = currentStreakDays();
+  if (last === today) return Math.max(s, 1);
+  if (last) {
+    const diff = Math.round((new Date(today + "T00:00:00Z").getTime() - new Date(last + "T00:00:00Z").getTime()) / 86400000);
+    if (diff === 1) return s + 1;
+  }
+  return 1;
+}
+
+// ---------- prêmio progressivo do Desafio Diário (mesma fórmula do servidor) ----------
+// Base: 30 + (dia do mês % 31) XP com 2+ estrelas (30–60 XP), 10 XP de
+// participação. Bônus da sequência: +5 XP e +5 🪙 por dia além do primeiro,
+// até +20 XP e +25 🪙.
+function dailyRewardFor(streakDays, stars) {
+  const day = new Date().getDate();
+  const base = stars >= 2 ? 30 + (day % 31) : 10;
+  const extra = stars >= 2 ? Math.max(0, (streakDays || 1) - 1) : 0;
+  return { xp: base + Math.min(20, extra * 5), gold: Math.min(25, extra * 5) };
+}
+
+// ---------- meta diária (partidas jogadas hoje, neste aparelho) ----------
+// Contador local: cada partida concluída soma 1 no dia. Com conta, o
+// servidor conta as partidas de todos os aparelhos (/api/progress) e vale
+// o maior dos dois — nunca a soma, para não contar duas vezes.
+const DAILY_GOAL_TARGET = 3;
+function loadDailyGoal() {
+  try {
+    const g = JSON.parse(localStorage.getItem("md_daily_goal") || "null") || {};
+    if (g.date === todayStr()) return { date: g.date, count: Math.max(0, Math.round(Number(g.count) || 0)) };
+  } catch { /* recomeça */ }
+  return { date: todayStr(), count: 0 };
+}
+function noteMatchPlayedToday() {
+  const g = loadDailyGoal();
+  g.count += 1;
+  localStorage.setItem("md_daily_goal", JSON.stringify(g));
+  return g.count;
+}
+function matchesTodayCount() {
+  const local = loadDailyGoal().count;
+  if (state.user && state.progress && typeof state.progress.matchesToday === "number") {
+    return Math.max(state.progress.matchesToday, local);
+  }
+  return local;
+}
+
+// ---------- conquistas do convidado (mesmas regras do servidor) ----------
+// Guardadas neste aparelho (md_guest_achievements) e transferidas para a
+// conta no /api/claim — o servidor só aceita ids conhecidos. As regras
+// espelham applyResult (partidas), /api/rpg/reward (chefes/loot) e
+// /api/rpg/wave (onda 10), avaliadas sobre o progresso local.
+const ACHIEVEMENT_NAMES = {
+  "primeira-partida": "Primeira Partida", "ppm-30": "30 PPM", "ppm-50": "50 PPM",
+  "sem-erro": "Sem Nenhum Erro", "semana-completa": "Semana Completa",
+  madrugador: "Madrugador", aquecendo: "Aquecendo", veterano: "Veterano",
+  "desafio-cumprido": "Desafio Cumprido", "heroi-aventura": "Herói da Aventura",
+  "cacador-monstros": "Caçador de Monstros", boss_slayer: "Matador de Chefes",
+  flawless_world: "Mundo Impecável", wave_10: "Onda 10", epic_loot: "Tesouro Épico",
+};
+function loadGuestAchievements() {
+  try {
+    const a = JSON.parse(localStorage.getItem("md_guest_achievements") || "[]");
+    return Array.isArray(a) ? a.filter((id) => typeof id === "string" && ACHIEVEMENT_NAMES[id]) : [];
+  } catch { return []; }
+}
+function saveGuestAchievements(ids) { localStorage.setItem("md_guest_achievements", JSON.stringify(ids)); }
+// Desbloqueia as conquistas do convidado e devolve só as NOVAS (para mostrar na tela).
+function unlockGuestAchievements(ids) {
+  const have = loadGuestAchievements();
+  const set = new Set(have);
+  const news = [];
+  for (const id of ids) {
+    if (ACHIEVEMENT_NAMES[id] && !set.has(id)) {
+      set.add(id);
+      have.push(id);
+      news.push({ id, name: ACHIEVEMENT_NAMES[id] });
+    }
+  }
+  if (news.length) saveGuestAchievements(have);
+  return news;
+}
+function allGuestAchievements() {
+  const have = new Set(loadGuestAchievements());
+  return Object.entries(ACHIEVEMENT_NAMES).map(([id, name]) => ({ id, name, unlocked: have.has(id) }));
+}
+function checkGuestMatchAchievements(payload, ctx) {
+  const ids = ["primeira-partida"];
+  if (payload.ppm >= 30) ids.push("ppm-30");
+  if (payload.ppm >= 50) ids.push("ppm-50");
+  if (payload.accuracy >= 100 && (payload.correct || 0) > 0) ids.push("sem-erro");
+  if ((ctx.streakDays || 0) >= 7) ids.push("semana-completa");
+  if (typeof ctx.hour === "number" && ctx.hour < 7) ids.push("madrugador");
+  if ((ctx.matches || 0) >= 10) ids.push("aquecendo");
+  if ((ctx.matches || 0) >= 25) ids.push("veterano");
+  if (payload.mode === "diario") ids.push("desafio-cumprido");
+  const kills = payload.rpg ? (payload.rpg.monstersDefeated || 0) : 0;
+  if (kills >= 1) ids.push("heroi-aventura");
+  if (payload.rpg && payload.rpg.won) ids.push("cacador-monstros");
+  return unlockGuestAchievements(ids);
+}
+function checkGuestRpgAchievements({ isBoss, flawless, loot }) {
+  const ids = [];
+  if (isBoss) ids.push("boss_slayer");
+  if (isBoss && flawless) ids.push("flawless_world");
+  if (loot && loot.rarity === "Épico") ids.push("epic_loot");
+  return unlockGuestAchievements(ids);
+}
+function checkGuestWaveAchievements(bestWave) {
+  return bestWave >= 10 ? unlockGuestAchievements(["wave_10"]) : [];
+}
+// Nomes exibidos (ex.: nome de exibição do ranking) nunca vão crus para o HTML.
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 function loadGuestBestWave() {
   return Math.max(0, Math.round(Number(localStorage.getItem("md_guest_best_wave") || 0)));
 }
@@ -406,10 +594,10 @@ const state = {
 function loadLocalSettings() {
   try {
     return Object.assign(
-      { theme: "noite-laranja", sound: "classico", volume: "normal", vibration: true, fontSize: "medio", soundOn: true, hardcore: false, hardcoreStreak: 0 },
+      { theme: "noite-laranja", sound: "classico", volume: "normal", vibration: true, fontSize: "medio", soundOn: true, hardcore: false, hardcoreStreak: 0, difficulty: "medio" },
       JSON.parse(localStorage.getItem("md_settings") || "{}"),
     );
-  } catch { return { theme: "noite-laranja", sound: "classico", volume: "normal", vibration: true, fontSize: "medio", soundOn: true, hardcore: false, hardcoreStreak: 0 }; }
+  } catch { return { theme: "noite-laranja", sound: "classico", volume: "normal", vibration: true, fontSize: "medio", soundOn: true, hardcore: false, hardcoreStreak: 0, difficulty: "medio" }; }
 }
 
 function saveLocalSettings() {
@@ -582,6 +770,23 @@ function modeTileHtml(m, n) {
 function renderModeGrid() {
   const grid = $("#mode-grid");
   grid.innerHTML = "";
+  // Dificuldade das frases (visível no topo do menu de modos): muda o
+  // banco sorteado em todos os modos de frase e fica salva nas
+  // configurações — o mesmo controle existe em Configurações.
+  const diffCard = document.createElement("div");
+  diffCard.className = "card difficulty-card";
+  diffCard.innerHTML = `<h3 style="margin-top:0">🎚️ Dificuldade das frases</h3><p class="muted small" style="margin-bottom:10px">Fácil: frases curtas e simples · Médio: frases do dia a dia · Difícil: frases longas e palavras menos comuns.</p><div class="row" role="group" aria-label="Dificuldade das frases"></div>`;
+  const diffRow = diffCard.querySelector(".row");
+  for (const d of DIFFICULTIES) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn small" + (state.settings.difficulty === d.id ? "" : " ghost");
+    b.textContent = d.name;
+    b.setAttribute("aria-pressed", String(state.settings.difficulty === d.id));
+    b.addEventListener("click", () => { setDifficulty(d.id); renderModeGrid(); });
+    diffRow.appendChild(b);
+  }
+  grid.appendChild(diffCard);
   const visible = MODES.filter((m) => !m.hiddenFromHome);
   const numOf = (m) => visible.indexOf(m) + 1;
   // Cartão-herói do modo recomendado: grande e diferente dos demais.
@@ -692,19 +897,16 @@ function dailyText() {
 async function renderHome() {
   renderModeGrid();
   $("#daily-preview").textContent = "“" + dailyText() + "”";
-  const status = $("#daily-status");
+  // Data do desafio no título: "Desafio de 5 de dezembro".
+  const dt = $("#daily-title");
+  if (dt) dt.textContent = "Desafio de " + new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
   if (state.user) {
     try {
       state.daily = await api("/api/daily");
-      status.textContent = state.daily.played
-        ? `Concluído hoje — melhor: ${state.daily.best.ppm} PPM, ${state.daily.best.xp} XP. Volte amanhã!`
-        : "Prêmio de hoje: de 30 a 60 XP.";
       $("#btn-daily").disabled = state.daily.played;
-    } catch { status.textContent = "Prêmio de hoje: de 30 a 60 XP."; }
+    } catch { state.daily = null; }
   } else {
-    const done = localStorage.getItem("md_daily_done") === new Date().toISOString().slice(0, 10);
-    status.textContent = done ? "Concluído hoje como convidado. Volte amanhã!" : "Prêmio de hoje: de 30 a 60 XP.";
-    $("#btn-daily").disabled = done;
+    $("#btn-daily").disabled = localStorage.getItem("md_daily_done") === new Date().toISOString().slice(0, 10);
   }
   renderModeGrid(); // re-render: daily state may have changed (disables diario card)
   updateHomeGuestNote();
@@ -715,12 +917,56 @@ async function renderHome() {
   }
   renderHomeRecords();
   renderHomeShop();
+  renderHomeDaily();
+}
+
+// Sequência diária, prêmio progressivo do Desafio Diário e meta do dia na Início.
+// O prêmio de hoje usa a sequência que o jogador terá ao completar o desafio
+// hoje; o de amanhã, a sequência de amanhã mantendo o ritmo.
+function renderHomeDaily() {
+  const streak = currentStreakDays();
+  const played = isDailyDone();
+  const status = $("#daily-status");
+  const todayReward = dailyRewardFor(streakAfterToday(), 2);
+  const tomorrowReward = dailyRewardFor(streakAfterToday() + 1, 2);
+  if (status) {
+    if (played) {
+      const best = state.user && state.daily && state.daily.best;
+      status.textContent = best
+        ? `Concluído hoje — melhor: ${best.ppm} PPM, ${best.xp} XP. Volte amanhã!`
+        : "Concluído hoje como convidado. Volte amanhã!";
+    } else {
+      status.textContent = `Prêmio de hoje (2★ ou mais): ${todayReward.xp} XP${todayReward.gold ? ` + ${todayReward.gold} 🪙` : ""}.`;
+    }
+  }
+  const streakLine = $("#daily-streak-line");
+  if (streakLine) {
+    streakLine.textContent = streak > 0
+      ? `🔥 Sequência de ${streak} ${streak === 1 ? "dia" : "dias"} — amanhã, mantendo a sequência, o prêmio será de ${tomorrowReward.xp} XP${tomorrowReward.gold ? ` + ${tomorrowReward.gold} 🪙` : ""}.`
+      : "🔥 Jogue hoje para começar sua sequência — cada dia seguido aumenta o prêmio do Desafio Diário.";
+  }
+  const homeStreak = $("#home-streak-line");
+  if (homeStreak) {
+    homeStreak.textContent = streak > 0
+      ? `🔥 ${streak} ${streak === 1 ? "dia seguido" : "dias seguidos"} — não quebre a sequência!`
+      : "🔥 Nenhuma sequência ainda — jogue hoje para começar.";
+  }
+  const goalCount = matchesTodayCount();
+  const goalBar = $("#daily-goal-bar");
+  if (goalBar) goalBar.style.width = Math.min(100, (goalCount / DAILY_GOAL_TARGET) * 100) + "%";
+  const goalLine = $("#daily-goal-line");
+  if (goalLine) {
+    goalLine.textContent = goalCount >= DAILY_GOAL_TARGET
+      ? `🎉 Meta de hoje cumprida: ${goalCount}/${DAILY_GOAL_TARGET} partidas! Volte amanhã para uma nova meta.`
+      : `Meta de hoje: jogue ${DAILY_GOAL_TARGET} partidas — ${goalCount}/${DAILY_GOAL_TARGET} concluídas.`;
+  }
 }
 $("#btn-daily").addEventListener("click", () => startGame("diario"));
 $("#btn-start-now").addEventListener("click", () => startGame("rapida"));
 $("#btn-rpg-again").addEventListener("click", () => showView("rpg-map"));
 $("#btn-map-home").addEventListener("click", () => showView("home"));
 $("#btn-waves-start").addEventListener("click", () => startGame("ondas"));
+$("#btn-waves-start-top").addEventListener("click", () => startGame("ondas"));
 $("#btn-rpg-ranking").addEventListener("click", () => showView("ranking"));
 $("#btn-rpg-home").addEventListener("click", () => showView("home"));
 
@@ -761,7 +1007,7 @@ function worldCardEnemyHtml(worldId, e) {
 }
 function mapNodeEnemyDisplay(worldId, e) {
   if (isFinalBossMonster(worldId, e)) return { name: "👑 Chefe Final", meta: "O último guardião do castelo" };
-  return { name: (e.boss ? "👑 " : "") + displayMonsterName(worldId, e), meta: `${e.hp} de vida · contra-ataque ${e.damage} por erro${e.boss ? " · CHEFE" : ""}` };
+  return { name: (e.boss ? "👑 " : "") + displayMonsterName(worldId, e), meta: `${e.hp} de vida · contra-ataque ${counterattackText(e.damage)}${e.boss ? " · CHEFE" : ""}` };
 }
 function renderRpgMap() {
   // Sem cartão de destino: o jogador nunca vê "seu caminho", batalhas
@@ -870,10 +1116,10 @@ function renderRpgMap() {
     }
   }
   const wb = $("#waves-best");
-  if (wb) {
-    const bw = getBestWave();
-    wb.textContent = bw > 0 ? `Sua melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
-  }
+  const wbt = $("#waves-best-top");
+  const bw = getBestWave();
+  if (wb) wb.textContent = bw > 0 ? `Sua melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
+  if (wbt) wbt.textContent = bw > 0 ? `Sua melhor onda: ${bw} 🌊` : "Nenhuma onda registrada ainda.";
 }
 
 // ---------- usuário / conta ----------
@@ -994,7 +1240,11 @@ $("#auth-submit").addEventListener("click", async () => {
     const guestRpgBattles = loadGuestRpgBattles();
     const guestWaveBattles = loadGuestWaveBattles();
     const guestRemainderKeys = guestUnclaimedErrorKeys();
-    if (guest.length || dailyDone || guestHero || completedWorlds.length || guestItems.length || guestConduct.totalBattles > 0 || guestBestWave > 0 || guestRpgBattles > 0 || guestWaveBattles > 0 || Object.keys(guestRemainderKeys).length) {
+    // Conquistas e sequência do convidado: viajam para a conta no claim.
+    const guestAchievements = loadGuestAchievements();
+    const guestStreak = loadGuestStreak();
+    const hasGuestStreak = guestStreak.streakDays > 0 && !!guestStreak.lastPlayDate;
+    if (guest.length || dailyDone || guestHero || completedWorlds.length || guestItems.length || guestConduct.totalBattles > 0 || guestBestWave > 0 || guestRpgBattles > 0 || guestWaveBattles > 0 || Object.keys(guestRemainderKeys).length || guestAchievements.length || hasGuestStreak) {
       const claimBody = { results: guest, settings: state.settings };
       if (dailyDone) claimBody.dailyDone = dailyDone;
       if (guestHero) claimBody.hero = guestHero;
@@ -1005,6 +1255,8 @@ $("#auth-submit").addEventListener("click", async () => {
       if (guestRpgBattles > 0) claimBody.rpgBattles = guestRpgBattles;
       if (guestWaveBattles > 0) claimBody.rpgWaveBattles = guestWaveBattles;
       if (Object.keys(guestRemainderKeys).length) claimBody.errorKeys = guestRemainderKeys;
+      if (guestAchievements.length) claimBody.achievements = guestAchievements;
+      if (hasGuestStreak) claimBody.streak = guestStreak;
       const r = await api("/api/claim", "POST", claimBody);
       localStorage.removeItem("md_guest_results");
       localStorage.removeItem("md_guest_hero");
@@ -1016,6 +1268,8 @@ $("#auth-submit").addEventListener("click", async () => {
       localStorage.removeItem("md_guest_keys");
       localStorage.removeItem("md_guest_rpg_battles");
       localStorage.removeItem("md_guest_wave_battles");
+      localStorage.removeItem("md_guest_achievements");
+      localStorage.removeItem("md_guest_streak");
       err.textContent = "";
       if (r && r.claimed) alert(`Bem-vindo(a)! ${r.claimed} partida(s) de convidado foram transferidas para sua conta.`);
     }
@@ -1155,9 +1409,12 @@ const game = {
   correct: 0, errors: 0, errorKeys: {},
   mergedErrorKeys: {}, // teclas com erro já registradas no progresso (não contam de novo)
   startTime: 0, elapsed: 0,
+  firstKeyAt: 0, lastKeyAt: 0, idleMs: 0, // PPM ativo: instantes da 1ª/última tecla e pausas longas somadas
   timerId: null, rafId: null,
   phrasesDone: 0, phraseHadError: false,
   inputLocked: false, // trava de entrada: true durante a transição de onda — nenhuma tecla vale até a próxima onda estar ativa
+  phraseGen: 0, // geração da frase atual: composições da frase anterior não valem
+  composeGen: -1, // geração da frase em que a composição atual começou
   rpg: null, falling: null, duration: 0,
   composing: false, // composição de acento em andamento (tecla morta)
   hasTyped: false, // já digitou algo nesta partida (some a dica "toque aqui")
@@ -1274,15 +1531,15 @@ function updateHud() {
   if (!game.running) {
     // Contagem regressiva 3-2-1 em andamento: o tempo ainda não começou
     // (o número grande da contagem é o que vale neste momento).
-    timeHtml = `<span class="hud-item">⏱ <b>Preparar…</b></span>`;
+    timeHtml = `<span class="hud-item hud-time">⏱ <b>Preparar…</b></span>`;
   } else if (game.duration) {
     const left = Math.max(0, game.duration - Math.floor(nowElapsed() / 1000));
-    timeHtml = `<span class="hud-item">⏱ <b>${left}s</b></span>`;
+    timeHtml = `<span class="hud-item hud-time">⏱ <b>${left}s</b></span>`;
   } else {
     // Sem duração (Ondas Infinitas e demais): UM contador da partida
     // inteira, que nunca zera entre ondas nem nas pausas — o valor congela
     // na transição/recompensa e retoma do mesmo ponto.
-    timeHtml = `<span class="hud-item">⏱ Tempo total: <b>${(nowElapsed() / 1000).toFixed(1)}s</b></span>`;
+    timeHtml = `<span class="hud-item hud-time">⏱ Tempo total: <b>${(nowElapsed() / 1000).toFixed(1)}s</b></span>`;
   }
   const ppm = currentPpm();
   const waveHtml = game.mode === "ondas" && game.rpg ? `<span class="hud-item">🌊 Onda <b>${game.rpg.wave}</b></span>` : "";
@@ -1301,8 +1558,27 @@ function accuracy() {
   const total = game.correct + game.errors;
   return total ? Math.round((game.correct / total) * 100) : 100;
 }
+// PPM sobre o tempo ATIVO de digitação: pausas longas (mais de 3 s sem
+// teclar) não entram na conta — antes, ficar parado lendo a frase ou
+// distraído derrubava o PPM final e parecia punição. O tempo ativo vai da
+// primeira à última tecla, menos as pausas longas; o HUD e o resultado
+// usam a mesma definição. Os limites de estrelas não mudam.
+const IDLE_GAP_MS = 3000;
+function noteKeystroke() {
+  const now = Date.now();
+  if (!game.firstKeyAt) { game.firstKeyAt = now; game.lastKeyAt = now; return; }
+  const gap = now - game.lastKeyAt;
+  if (gap > IDLE_GAP_MS) game.idleMs += gap;
+  game.lastKeyAt = now;
+}
+function activeTypingMs() {
+  if (!game.firstKeyAt) return 0;
+  return Math.max(0, game.lastKeyAt - game.firstKeyAt - game.idleMs);
+}
 function currentPpm() {
-  const min = nowElapsed() / 60000;
+  // Com uma só tecla o tempo ativo é 0: piso de 1 s para não dividir por
+  // zero. Sem tecla nenhuma, PPM 0.
+  const min = Math.max(activeTypingMs(), game.firstKeyAt ? 1000 : 0) / 60000;
   if (min <= 0) return 0;
   return Math.round(game.correct / 5 / min);
 }
@@ -1312,12 +1588,13 @@ function nextPhraseForMode() {
   if (game.mode === "teclas") return buildKeyPhrase();
   if (game.mode === "diario") return dailyText();
   if (game.mode === "tempo" || game.mode === "rapida") {
-    const pool = window.PHRASES.filter((p) => !game.usedPhrases.has(p));
-    const phrase = pick(pool.length ? pool : window.PHRASES);
+    const bank = phrasesForDifficulty();
+    const pool = bank.filter((p) => !game.usedPhrases.has(p));
+    const phrase = pick(pool.length ? pool : bank);
     game.usedPhrases.add(phrase);
     return phrase;
   }
-  return pick(window.PHRASES);
+  return pick(phrasesForDifficulty());
 }
 function buildKeyPhrase() {
   const keys = selectedKeys();
@@ -1334,6 +1611,7 @@ function selectedKeys() {
 function setPhrase(text) {
   game.phrase = text;
   game.idx = 0;
+  game.phraseGen++; // nova frase, nova geração: composições da frase anterior não valem
   clearCapture();
   game.phraseHadError = false;
   // O dano por letra é por frase: nova frase, novo registro.
@@ -1346,6 +1624,48 @@ function setPhrase(text) {
 function clearCapture() {
   input.value = "";
   game.prevValue = "";
+}
+
+// ---------- trava de entrada com janela de drenagem (vazamento entre ondas) ----------
+// Causa raiz (3ª tentativa): a trava antiga soltava 50 ms depois de
+// input.focus(). No celular, o foco é justamente o que faz o teclado (IME)
+// re-entregar o texto guardado nele durante a transição — e essa entrega
+// chega 100–500 ms depois, ou seja, DEPOIS da trava já solta. Pior: uma
+// entrada drenada durante a trava não adiava nada, então a rajada do IME
+// caía aos poucos — a primeira letra era drenada e as seguintes vazavam
+// para a frase nova (o "O" vermelho e os 14 erros falsos da onda 2).
+// Agora a liberação NÃO é por tempo fixo: a trava só solta depois de um
+// período SEM nenhuma entrada (250 ms de silêncio), e cada entrada drenada
+// reinicia esse período — até um teto de 1 s, para a trava nunca ficar
+// presa se o jogador continuar digitando sem parar. O `token` invalida
+// temporizadores de transições antigas; a geração da frase invalida
+// composições (acentos) que começaram na frase anterior.
+const DRAIN_QUIET_MS = 300; // silêncio sem entrada antes de soltar a trava (rajadas do IME chegam com intervalos de poucos ms; 300 ms dá margem folgada)
+const DRAIN_MAX_MS = 1000; // teto: depois daqui a trava solta de qualquer forma
+let inputUnlockTimer = null;
+let inputUnlockToken = 0;
+let inputUnlockDeadline = 0;
+function armInputUnlock(fresh) {
+  if (inputUnlockTimer) clearTimeout(inputUnlockTimer);
+  if (fresh) inputUnlockDeadline = Date.now() + DRAIN_MAX_MS;
+  const tok = ++inputUnlockToken;
+  inputUnlockTimer = setTimeout(() => {
+    inputUnlockTimer = null;
+    if (tok !== inputUnlockToken) return; // um rearmamento mais recente assumiu
+    // Pausado ou com recompensa na tela, a trava fica: quem retomar
+    // (pauseGame) ou avançar (fim da contagem) rearma a liberação.
+    if (!game.running || game.paused || (game.rpg && game.rpg.waitingReward)) return;
+    clearCapture();
+    game.inputLocked = false;
+  }, DRAIN_QUIET_MS);
+}
+function noteStaleInput() {
+  // Entrada que chegou com a trava ligada (tecla, `input` ou composição
+  // do IME): drena o campo e adia a liberação — a rajada do IME só
+  // termina quando há silêncio. Depois do teto, não adia mais.
+  if (!game.inputLocked) return;
+  clearCapture();
+  if (Date.now() < inputUnlockDeadline) armInputUnlock(false);
 }
 
 // Dica "toque na frase e comece a digitar": aparece no início da partida
@@ -1395,9 +1715,9 @@ async function startGame(mode, opts) {
   stopGame(); // limpa partida anterior e qualquer contagem em andamento
   Object.assign(game, {
     mode, running: false, paused: false, correct: 0, errors: 0, errorKeys: {}, mergedErrorKeys: {},
-    startTime: 0, elapsed: 0, phrasesDone: 0, rpg: null, falling: null,
+    startTime: 0, elapsed: 0, firstKeyAt: 0, lastKeyAt: 0, idleMs: 0, phrasesDone: 0, rpg: null, falling: null,
     duration: mode === "tempo" ? 60 : mode === "rapida" ? 30 : mode === "caindo" ? 90 : 0,
-    usedPhrases: new Set(), composing: false, hasTyped: false, inputLocked: false,
+    usedPhrases: new Set(), composing: false, hasTyped: false, inputLocked: true, // começa travada: só solta depois da contagem (ver showPrematch), para texto guardado no IME da partida anterior não vazar
   });
   $("#play-title").textContent = MODES.find((m) => m.id === mode).name;
   $("#fall-area").style.display = mode === "caindo" ? "block" : "none";
@@ -1452,6 +1772,9 @@ function showPrematch(mode) {
       game.timerId = setInterval(tick, 200);
       showTypeHint(); // a dica "toque na frase" só vale com a partida rolando
       setTimeout(() => input.focus(), 50);
+      // A trava começa ligada em startGame (e na transição de onda/monstro):
+      // só solta depois de um período sem entrada — ver armInputUnlock.
+      if (game.inputLocked) armInputUnlock(true);
     });
   };
 }
@@ -1503,7 +1826,7 @@ function pauseGame() {
   game.paused = !game.paused;
   clearFocusDim(); // pausado (ou retomado), a interface volta inteira
   if (game.paused) { freezeTimer(); $("#btn-pause").textContent = "▶ Continuar"; }
-  else { resumeTimer(); $("#btn-pause").textContent = "⏸ Pausar"; input.focus(); }
+  else { resumeTimer(); $("#btn-pause").textContent = "⏸ Pausar"; input.focus(); if (game.inputLocked) armInputUnlock(true); }
   updateHud();
 }
 $("#btn-pause").addEventListener("click", pauseGame);
@@ -1534,6 +1857,7 @@ function stopGame() {
   if (rh) rh.innerHTML = "";
   // Nada da partida pode ficar no campo de captura nem na tela.
   clearCapture();
+  if (inputUnlockTimer) { clearTimeout(inputUnlockTimer); inputUnlockTimer = null; }
   game.inputLocked = false; // trava solta ao abandonar: nunca pode travar a próxima partida
   hideTypeHint();
   const fb = $("#fall-buffer");
@@ -1613,7 +1937,10 @@ input.addEventListener("keydown", (e) => {
   // campo — com preventDefault a tecla nem chega ao `input`, então o
   // teclado não tem o que devolver depois. Sem isso, a tecla digitada
   // enquanto o monstro morria ficava no campo e caía na frase seguinte.
-  if (game.inputLocked) { e.preventDefault(); return; }
+  // Cada tecla barrada aqui também adia a liberação (ver noteStaleInput):
+  // sem isso, uma rajada de teclas digitadas no instante da morte vazava
+  // aos poucos, depois da trava soltar.
+  if (game.inputLocked) { e.preventDefault(); noteStaleInput(); return; }
   if (!game.running || game.paused) return; // fora da partida (inclusive na contagem) nada aqui vale
   if (e.key === "Backspace" || e.key === "Delete") {
     e.preventDefault();
@@ -1649,29 +1976,37 @@ input.addEventListener("paste", (e) => {
 // caractere nem um erro. O caractere composto só é processado quando a
 // composição termina, como UMA tecla (no compositionend, quando o valor do
 // campo já é o caractere final).
-input.addEventListener("compositionstart", () => { if (!game.inputLocked) game.composing = true; });
-input.addEventListener("compositionupdate", () => { if (!game.inputLocked) game.composing = true; });
+input.addEventListener("compositionstart", () => { if (game.inputLocked) { noteStaleInput(); return; } game.composing = true; game.composeGen = game.phraseGen; });
+input.addEventListener("compositionupdate", () => { if (game.inputLocked) { noteStaleInput(); return; } game.composing = true; });
 input.addEventListener("compositionend", () => {
   game.composing = false;
+  // Composição que começou na frase anterior (ex.: acento digitado
+  // enquanto o monstro morria e entregue só depois da trava soltar): o
+  // texto dela é da frase antiga — drena em vez de processar.
+  if (game.composeGen !== game.phraseGen) { clearCapture(); if (game.inputLocked) noteStaleInput(); return; }
   handleCaptureInput(); // a trava dentro de handleCaptureInput drena o campo
 });
 input.addEventListener("input", (e) => {
   // Trava de transição de onda: drena o campo — nunca restaura prevValue,
   // para nada digitado durante a transição sobreviver até a próxima onda.
-  if (game.inputLocked) { input.value = ""; game.prevValue = ""; return; }
+  // Cada entrada drenada adia a liberação (ver noteStaleInput): a rajada
+  // do IME só termina quando há silêncio.
+  if (game.inputLocked) { noteStaleInput(); return; }
   if (e.isComposing || game.composing) return; // composição em andamento: espera terminar
   handleCaptureInput();
 });
 
 function handleCaptureInput() {
   // Trava de transição de onda: drena o campo (nunca restaura prevValue —
-  // restaurar é o que deixava letras da onda anterior sobreviverem no campo).
-  if (game.inputLocked) { input.value = ""; game.prevValue = ""; return; }
+  // restaurar é o que deixava letras da onda anterior sobreviverem no campo)
+  // e adia a liberação enquanto houver entrada (ver noteStaleInput).
+  if (game.inputLocked) { noteStaleInput(); return; }
   // Nada vale fora da partida, pausado, nem enquanto a recompensa da
   // onda/monstro está na tela: o relógio está congelado e uma tecla
   // perdida aqui não pode reiniciá-lo.
   if (!game.running || game.paused || (game.rpg && game.rpg.waitingReward)) { input.value = game.prevValue; return; }
   noteTypingActivity(); // tecla aceita: a interface esmaece enquanto digita
+  noteKeystroke(); // marca o instante: alimenta o PPM de tempo ativo
   const val = input.value;
   if (val.length > game.prevValue.length + 1) {
     // Entrada em bloco: sugestão do teclado, autocompletar ou colagem.
@@ -1692,6 +2027,11 @@ function handleCaptureInput() {
     return;
   }
   if (val.length === game.prevValue.length) return;
+  // Frase já completa, à espera da próxima (ex.: durante o `await` da
+  // chamada do Hardcore em onPhraseComplete): a tecla não vale — sem ela,
+  // uma letra digitada nesse intervalo contava como erro da frase nova
+  // (e, no RPG, sofria contra-ataque) mesmo sem frase ativa.
+  if (game.mode !== "caindo" && game.idx >= game.phrase.length) { input.value = game.prevValue; return; }
   const ch = val[val.length - 1];
   game.prevValue = val;
   if (!game.startTime) startTimer();
@@ -1756,6 +2096,9 @@ function revertRpgDamage(charIndex) {
     r.crits = Math.max(0, r.crits - 1);
     r.killCrits = Math.max(0, r.killCrits - 1);
   }
+  // A Fúria volta junto com o dano desfeito: a letra apagada não contou
+  // para encher a barra (o crítico dela também não).
+  r.fury = Math.max(0, (r.fury || 0) - 2 - ((r.charCrit && r.charCrit[charIndex]) ? 4 : 0));
   // A letra apagada é sempre a última digitada, então o combo perde
   // exatamente 1 passo.
   r.combo = Math.max(0, r.combo - 1);
@@ -1765,6 +2108,7 @@ function revertRpgDamage(charIndex) {
 }
 
 function processChar(ch) {
+  if (game.idx >= game.phrase.length) return; // frase já completa: sem letra, sem erro, sem contra-ataque
   const i = game.idx;
   const expected = game.phrase[i];
   const ok = ch === expected;
@@ -1911,10 +2255,22 @@ function heroDamage() {
   const w = state.hero ? state.hero.weaponLevel : 0;
   return 6 + w * 3 + (equippedBonuses().weaponDamage || 0);
 }
-function monsterDamage() {
+// Contra-ataque EFETIVO de um monstro: o dano base menos a armadura do
+// herói (−1 por nível) e a redução dos itens equipados. É o valor que o
+// jogador realmente sofre — e o ÚNICO exibido em toda a interface (mapa,
+// batalha e tela de recompensa), para nenhum número divergir. Quando a
+// armadura reduz o dano, o valor base aparece entre parênteses.
+function effectiveMonsterDamage(baseDamage) {
   const a = state.hero ? state.hero.armorLevel : 0;
   const pct = equippedBonuses().armorReductionPct || 0;
-  return Math.max(1, Math.round((monster().damage - a) * (1 - pct / 100)));
+  return Math.max(1, Math.round((baseDamage - a) * (1 - pct / 100)));
+}
+function monsterDamage() { return effectiveMonsterDamage(monster().damage); }
+// Texto do contra-ataque para exibição: o valor efetivo, com o base entre
+// parênteses só quando a armadura ou o loot reduz o dano.
+function counterattackText(baseDamage) {
+  const eff = effectiveMonsterDamage(baseDamage);
+  return eff === baseDamage ? `${eff} por erro` : `${eff} por erro (base ${baseDamage})`;
 }
 // Uma "jornada" é um mundo inteiro (4 batalhas): o mesmo adventureId vale
 // para os 4 abates (o servidor exige a ordem 1, 2, 3, 4 por aventura) e a
@@ -1947,6 +2303,9 @@ function initRpg(worldId, monsterIdx) {
     minLifeFrac: 1, battleCorrect: 0, battleErrors: 0, killErrors: 0,
     // Habilidades em batalha (efeitos só do cliente; recargas por tempo).
     doubleLeft: 0, shield: false, cooldowns: {},
+    // Fúria: 0–100, enche a cada acerto (ver heroAttack). O bônus de +50%
+    // de dano só entra quando a vida cai abaixo de 25% (ver updateRpgPanel).
+    fury: 0,
   };
   setWorldProgress(worldId, monsterIdx);
   renderRpgPanel();
@@ -2002,6 +2361,10 @@ function heroAttack(charIndex) {
   if (game.rpg.doubleLeft > 0) { dmg *= 2; game.rpg.doubleLeft--; }
   let crit = false;
   if (game.rpg.combo > 0 && game.rpg.combo % 12 === 0) { dmg = Math.round(dmg * critMultiplier()); game.rpg.crits++; game.rpg.killCrits++; crit = true; }
+  // Fúria: a barra enche a cada acerto (+2 por letra, +4 extra no
+  // crítico) — cheia em ~42 acertos, cerca de uma frase. O bônus de +50%
+  // de dano só entra quando a vida cai abaixo de 25% (ver updateRpgPanel).
+  game.rpg.fury = Math.min(100, (game.rpg.fury || 0) + 2 + (crit ? 4 : 0));
   // Dano aplicado de verdade: só o que sobrou da vida do monstro (sem o
   // excesso do golpe final). Guardar o dano aplicado — e não o dano bruto —
   // é o que permite desfazer exatamente esse dano se a letra for apagada.
@@ -2123,6 +2486,10 @@ function renderRpgPanel() {
         <div class="small muted" id="rpg-combo-text"></div>
         <div class="combo-bar"><i id="rpg-combo-fill"></i></div>
       </div>
+      <div class="fury-bar-wrap" id="rpg-fury-wrap">
+        <div class="small" id="rpg-fury-text"></div>
+        <div class="fury-bar"><i id="rpg-fury-fill"></i></div>
+      </div>
       <div class="rpg-skills" id="rpg-skills">${skills}</div>
       <div class="small muted" id="rpg-skill-status" style="margin-top:6px"></div>
       <div class="small muted" style="margin-top:8px" id="rpg-damage-info"></div>
@@ -2157,6 +2524,15 @@ function updateRpgPanel() {
   // Fúria: vida abaixo de 25% → +50% de dano por letra.
   const furyEl = $("#rpg-fury");
   if (furyEl) furyEl.innerHTML = r.heroHp < maxHeroHp() * 0.25 ? `<span class="fury-badge">🔥 FÚRIA +50% de dano</span>` : "";
+  // Barra de Fúria: enche a cada acerto (ver heroAttack); quando a vida
+  // cai abaixo de 25% ela vira o estado ativo — +50% de dano por letra —
+  // com barra e texto em vermelho pulsante, impossível não ver.
+  const furyActive = r.heroHp < maxHeroHp() * 0.25;
+  const furyPct = Math.max(0, Math.min(100, r.fury || 0));
+  const furyWrap = $("#rpg-fury-wrap");
+  if (furyWrap) furyWrap.classList.toggle("fury-active", furyActive);
+  setWidth("rpg-fury-fill", furyPct);
+  setText("rpg-fury-text", furyActive ? "🔥 FÚRIA ATIVA — +50% de dano por letra!" : `Fúria ${furyPct}% — enche a cada acerto; ativa com a vida abaixo de 25%`);
   // Habilidades: tempo de recarga visível no botão; travadas mostram o nível.
   const now = Date.now();
   const heroLevel = hero.heroLevel || 1;
@@ -2250,6 +2626,12 @@ async function onMonsterDefeated() {
   const isFinalBoss = r.worldId === "castelo" && isBoss;
   r.monstersDefeated++;
   r.waitingReward = true;
+  // Trava de entrada também na campanha (antes só existia nas ondas):
+  // letras digitadas no instante da morte — ou devolvidas atrasadas pelo
+  // IME ao recuperar o foco — não podem cair na próxima batalha. A trava
+  // só solta depois da contagem da próxima batalha (ver showPrematch).
+  game.inputLocked = true;
+  game.composing = false;
   game.paused = true; // o tempo fica pausado na tela de recompensa
   freezeTimer();
   playBattleSound("victory");
@@ -2356,6 +2738,12 @@ async function onMonsterDefeated() {
   } else if (loot) {
     addLootToInventory(loot);
   }
+  // Conquistas de chefe/loot para o convidado (com conta, vêm do servidor
+  // em res.newAchievements e já aparecem na tela de recompensa).
+  if (!state.user) {
+    const ga = checkGuestRpgAchievements({ isBoss, flawless, loot });
+    if (ga.length) newAchievements = newAchievements.concat(ga);
+  }
   r.adventureXp += xp;
   r.adventureGold += gold;
   // Vida recuperada na hora da recompensa (+10, até o máximo). Guarda o
@@ -2419,7 +2807,7 @@ async function onMonsterDefeated() {
       ${next ? `
       <div class="card rpg-next-card">
         <div class="rpg-medallion small" aria-hidden="true">${next.emoji}</div>
-        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${next.damage} por erro`}</div><div class="small muted">${nextIsFinal ? "" : (nextIsBoss && next.bossLine ? next.bossLine : (next.lines && next.lines[0]) || "")}</div></div>
+        <div><b>${nextIsFinal ? "👑 Chefe Final" : (nextIsBoss ? "👑 Chefe: " : "Próximo oponente: ") + displayMonsterName(r.worldId, next)}</b><div class="small muted">${nextIsFinal ? "O último guardião do castelo aguarda você." : `Vida ${next.hp} · contra-ataque ${counterattackText(next.damage)}`}</div><div class="small muted">${nextIsFinal ? "" : (nextIsBoss && next.bossLine ? next.bossLine : (next.lines && next.lines[0]) || "")}</div></div>
       </div>` : `<p class="muted">Você venceu todos os monstros de ${world ? world.name : "este mundo"}!</p>`}
       <div class="row" style="justify-content:center; margin-top:12px">
         ${!last ? `<button class="btn" id="btn-continue">⚔️ Continuar batalhando</button>` : `<button class="btn" id="btn-continue">🏆 Ver resultado final</button>`}
@@ -2506,7 +2894,7 @@ async function onMonsterDefeated() {
 function waveMonster(wave) {
   const base = [];
   for (const w of window.RPG_WORLDS || []) for (const e of w.enemies) if (!e.boss) base.push(e);
-  const src = base[(wave - 1) % base.length] || { name: "Rato da Caverna", hp: 280, damage: 8, emoji: "🐀", model: "rato", lines: [] };
+  const src = base[(wave - 1) % base.length] || { name: "Rato da Caverna", hp: 600, damage: 7, emoji: "🐀", model: "rato", lines: [] };
   return {
     id: "onda-" + wave, name: src.name, hp: Math.round(src.hp * (1 + 0.22 * (wave - 1))),
     damage: src.damage + Math.floor((wave - 1) / 3), emoji: src.emoji, model: src.model,
@@ -2524,6 +2912,9 @@ function initWaves() {
     speech: pick((waveMonster(1).lines && waveMonster(1).lines.length ? waveMonster(1).lines : ["Vou acabar com você!"])),
     minLifeFrac: 1, battleCorrect: 0, battleErrors: 0, killErrors: 0,
     doubleLeft: 0, shield: false, cooldowns: {},
+    // Fúria: 0–100, enche a cada acerto (ver heroAttack). O bônus de +50%
+    // de dano só entra quando a vida cai abaixo de 25% (ver updateRpgPanel).
+    fury: 0,
   };
   renderRpgPanel();
 }
@@ -2574,7 +2965,12 @@ async function onWaveDefeated() {
   // chegar, o fim da corrida não contaria as teclas de novo.
   markErrorKeysMerged(waveKeys);
   saveGuestBestWave(wave);
-  if (!state.user) state.bestWave = loadGuestBestWave();
+  if (!state.user) {
+    state.bestWave = loadGuestBestWave();
+    // Conquista de onda 10 para o convidado (com conta, vem do servidor).
+    const ga = checkGuestWaveAchievements(state.bestWave);
+    if (ga.length) showToast(`🏆 Conquista desbloqueada: ${ga.map((a) => a.name).join(", ")}`);
+  }
   await new Promise((res) => setTimeout(res, 700));
   if (!game.running || game.rpg !== r) return;
   // Próxima onda: o herói continua com a vida que tem (+5 de fôlego).
@@ -2592,17 +2988,13 @@ async function onWaveDefeated() {
   renderRpgPanel();
   setPhrase(nextPhraseForMode());
   input.focus();
-  // A trava só solta agora — e só depois de drenar o campo mais uma vez:
-  // entre setPhrase() e o foco, o teclado do celular pode devolver letras
-  // digitadas durante a transição. Os contadores de erro da nova onda
-  // (battleErrors/killErrors) já foram zerados acima, antes de qualquer
-  // tecla valer. O pequeno atraso cobre a entrega atrasada do IME ao
-  // recuperar o foco; sem partida ativa, a trava fica como está.
-  setTimeout(() => {
-    if (!game.running || game.rpg !== r) return;
-    clearCapture();
-    game.inputLocked = false;
-  }, 50);
+  // A trava NÃO solta por tempo fixo: solta só depois de um período sem
+  // nenhuma entrada (ver armInputUnlock) — o IME do celular devolve o
+  // texto guardado durante a transição bem depois dos 50 ms antigos, e
+  // cada letra drenada adia a liberação. Os contadores de erro da nova
+  // onda (battleErrors/killErrors) já foram zerados acima, antes de
+  // qualquer tecla valer.
+  armInputUnlock(true);
 }
 // ---------- Loja do herói (compartilhada: Configurações, Início e recompensa) ----------
 function shopItemsHtml(h) {
@@ -2757,7 +3149,7 @@ async function endGame() {
   // registro da onda) — mandar tudo de novo contaria duas vezes.
   const errorKeysDelta = takeUnmergedErrorKeys();
   const payload = {
-    mode: game.mode, ppm, accuracy: acc, seconds,
+    mode: game.mode, ppm, accuracy: acc, seconds, date: todayStr(),
     correct: game.correct, errors: game.errors, errorKeys: errorKeysDelta,
     adventureId: game.mode === "rpg" && game.rpg ? game.rpg.adventureId : undefined,
     rpg: game.mode === "rpg" ? { monstersDefeated: game.rpg ? game.rpg.monstersDefeated : 0, won: rpgWon, worldId: game.rpg ? game.rpg.worldId : undefined } : undefined,
@@ -2778,11 +3170,18 @@ async function endGame() {
     const accountXp = state.user ? null : 10 + Math.round(ppm / 2) + stars * 5;
     if (rpgWon && game.rpg) completeWorldLocal(game.rpg.worldId);
     state.rpgRun = null;
+    // A aventura concluída (vitória ou derrota) conta no dia jogado e na meta.
+    noteGuestPlayDay();
+    noteMatchPlayedToday();
     showRpgEnd({ ppm, acc, seconds, stars, xp: heroXp, won: rpgWon, accountXp, worldId: game.rpg ? game.rpg.worldId : null, ending: game.rpg ? game.rpg.ending : null });
     renderHome();
     saveRpgResultInBackground(payload, accountXp);
     return;
   }
+  // Conquistas/prêmio do convidado nesta partida (com conta, vêm do servidor).
+  let guestAch = [];
+  let guestStreak = 0;
+  let guestDailyReward = null;
   let saved = null;
   if (state.user) {
     try { saved = await api("/api/saveResult", "POST", payload); state.progress = await api("/api/progress"); }
@@ -2798,14 +3197,26 @@ async function endGame() {
     // corrida entraram no perfil no ato de cada vitória.
     mergeGuestErrorKeys(payload.errorKeys);
     if (game.mode === "diario") localStorage.setItem("md_daily_done", new Date().toISOString().slice(0, 10));
+    // Sequência e conquistas do convidado, avaliadas sobre o progresso local.
+    guestStreak = noteGuestPlayDay();
+    guestAch = checkGuestMatchAchievements(payload, { streakDays: guestStreak, hour: new Date().getHours(), matches: guest.length });
+    if (game.mode === "diario") guestDailyReward = dailyRewardFor(guestStreak, stars);
   }
+  // A partida concluída conta na meta do dia (com conta ou sem).
+  noteMatchPlayedToday();
   // XP da conta: o que /api/saveResult creditou pela partida — ou, sem
   // conta, uma estimativa local, que também é SOMADA ao total do convidado
   // (P2a: o convidado vê e guarda seu XP da conta; ao criar a conta, os
   // resultados transferidos creditam o mesmo XP no servidor).
   let xp;
-  if (!state.user && game.mode === "diario") xp = stars >= 2 ? 30 + (new Date().getDate() % 31) : 10;
-  else xp = saved ? saved.xpEarned : 10 + Math.round(ppm / 2) + stars * 5;
+  if (!state.user && game.mode === "diario") {
+    // Prêmio progressivo do convidado: mesma fórmula do servidor, com a
+    // sequência de hoje. O ouro do bônus entra no ouro do herói local e
+    // viaja para a conta no claim, junto com o resto do herói.
+    const reward = guestDailyReward || dailyRewardFor(guestStreak, stars);
+    xp = reward.xp;
+    if (reward.gold > 0) { const gh = loadGuestHero(); gh.gold += reward.gold; saveGuestHero(gh); }
+  } else xp = saved ? saved.xpEarned : 10 + Math.round(ppm / 2) + stars * 5;
   if (!state.user) addGuestAccountXp(xp);
   $("#res-stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   renderStarCriteria($("#res-stars-criteria"), stars, acc, ppm, true);
@@ -2818,8 +3229,8 @@ async function endGame() {
   const resXpLabel = $("#res-xp-label");
   if (resXpLabel) resXpLabel.textContent = state.user ? "XP da conta" : "XP (convidado — crie uma conta para guardar)";
   const vs = ppm >= MOBILE_AVG_PPM ? "acima" : "abaixo";
-  $("#res-ppm-explain").textContent = `PPM significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é ${MOBILE_AVG_PPM} PPM — você ficou ${vs} da média.`;
-  const ach = saved && saved.newAchievements ? saved.newAchievements : [];
+  $("#res-ppm-explain").textContent = `PPM significa palavras por minuto: quantas palavras você digitaria em um minuto nesse ritmo. A média de quem digita no celular é ${MOBILE_AVG_PPM} PPM — você ficou ${vs} da média. PPM calculado sobre o tempo digitando: pausas longas não contam.`;
+  const ach = saved ? (saved.newAchievements || []) : guestAch;
   $("#res-achievements").innerHTML = ach.length
     ? "🏆 Conquista desbloqueada: " + ach.map((a) => a.name).join(", ")
     : "";
@@ -2858,6 +3269,7 @@ async function saveRpgResultInBackground(payload, accountXp) {
       }
       try { state.hero = await api("/api/hero"); } catch { /* segue */ }
       updateRpgEndAccountXp(saved ? saved.xpEarned : 0);
+      showRpgEndAchievements(saved ? saved.newAchievements : []);
       const hl = $("#rpg-end-hero-level");
       if (hl && state.hero) hl.textContent = state.hero.heroLevel ?? 1;
     } catch (e) {
@@ -2874,10 +3286,21 @@ async function saveRpgResultInBackground(payload, accountXp) {
   guest.push(payload);
   localStorage.setItem("md_guest_results", JSON.stringify(guest.slice(-100)));
   mergeGuestErrorKeys(payload.errorKeys);
+  // Conquistas da aventura para o convidado (mesmas regras do servidor).
+  showRpgEndAchievements(checkGuestMatchAchievements(payload, { streakDays: loadGuestStreak().streakDays, hour: new Date().getHours(), matches: guest.length }));
   if (typeof accountXp === "number") {
     addGuestAccountXp(accountXp);
     updateRpgEndAccountXp(accountXp);
   }
+}
+
+// Conquistas novas na tela final da Aventura RPG (conta ou convidado).
+function showRpgEndAchievements(list) {
+  const el = $("#rpg-end-achievements");
+  if (!el) return;
+  el.textContent = list && list.length
+    ? "🏆 Conquista desbloqueada: " + list.map((a) => a.name).join(", ")
+    : "";
 }
 
 // Tela final própria da Aventura RPG: vitória e derrota distintas.
@@ -2987,11 +3410,16 @@ async function renderProgress() {
     // monstros e as ondas derrotados — incluindo os de aventuras e corridas
     // abandonadas no meio, que não geram resultado.
     const battles = loadGuestBattles();
-    stats.innerHTML = `<div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div><div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div>${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}`;
+    const streak = currentStreakDays();
+    stats.innerHTML = `<div class="stat"><b>${guest.length}</b><span>Partidas (neste aparelho)</span></div><div class="stat"><b>${best}</b><span>Melhor PPM</span></div><div class="stat"><b>${ga.level}</b><span>Nível da conta</span></div><div class="stat"><b>${ga.xp}</b><span>XP da conta</span></div>${streak > 0 ? `<div class="stat"><b>${streak} 🔥</b><span>Dias seguidos</span></div>` : ""}${battles > 0 ? `<div class="stat"><b>${battles} ⚔️</b><span>Batalhas de RPG</span></div>` : ""}${bw > 0 ? `<div class="stat"><b>${bw} 🌊</b><span>Melhor onda</span></div>` : ""}`;
     $("#records").innerHTML = recordRowsHtml(computeGuestRecords());
     $("#error-keys").innerHTML = renderErrorBars(JSON.parse(localStorage.getItem("md_guest_keys") || "{}"));
-    $("#achievements").innerHTML = "<p class='muted'>Crie uma conta para desbloquear conquistas.</p>";
-    drawChart(guest.map((r) => ({ ppm: r.ppm })));
+    // Conquistas também valem para o convidado (guardadas neste aparelho e
+    // transferidas para a conta no claim) — não ficam atrás de "crie uma conta".
+    $("#achievements").innerHTML = allGuestAchievements().map((a) =>
+      `<div class="ach ${a.unlocked ? "unlocked" : "locked"}"><span class="ico">${ACH_ICONS[a.id] || "🏆"}</span><div><b>${a.name}</b><div class="small muted">${a.unlocked ? "Desbloqueada" : "Bloqueada"}</div></div></div>`).join("")
+      + "<p class='small muted' style='margin-top:8px'>Conquistas de convidado, guardadas neste aparelho — ao criar uma conta, elas passam para a conta.</p>";
+    drawChart(guest.map((r) => ({ ppm: r.ppm, date: r.date })));
     renderHeroSummary();
     renderHeroInventory();
     return;
@@ -3094,6 +3522,20 @@ function drawChart(history) {
   ctx.strokeStyle = accent.trim(); ctx.lineWidth = 2; ctx.beginPath();
   pts.forEach((h, i) => { const x = xFor(i), y = yFor(h.ppm); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
   ctx.stroke();
+  // Valor de cada partida: bolinha em cada ponto e o PPM escrito junto —
+  // no celular não há hover, então o valor precisa estar desenhado. Com
+  // muitas partidas, rotula só uma a cada `step` (e sempre a última) para
+  // os números não se sobreporem.
+  const step = Math.max(1, Math.ceil(pts.length / 12));
+  ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+  pts.forEach((h, i) => {
+    const x = xFor(i), y = yFor(h.ppm);
+    ctx.beginPath(); ctx.fillStyle = accent.trim(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+    if (i % step !== 0 && i !== pts.length - 1) return;
+    ctx.fillStyle = "#888";
+    const lx = Math.max(padL + 12, Math.min(c.width - padR - 12, x));
+    ctx.fillText(String(h.ppm), lx, Math.max(y - 8, 11));
+  });
   // X-axis date labels: first / middle / last, curto (MM-DD) e alinhado para
   // dentro do gráfico — o primeiro à esquerda, o último à direita.
   const labelFor = (h, i) => (h.date ? String(h.date).slice(5, 10) : "Partida " + (i + 1));
@@ -3108,13 +3550,33 @@ function drawChart(history) {
 }
 
 // ---------- ranking ----------
+// Linhas em cartão, sem tabela: nada corta nem rola na horizontal em 360px.
+// O ranking só tem jogadores reais com conta — nenhum nome é inventado.
+// Acima da lista, o jogador vê o próprio melhor como referência pessoal:
+// com conta, ele está na lista (destacado); como convidado, o progresso é
+// só deste aparelho e não aparece no ranking — dito com clareza.
+function rankingPersonalHtml() {
+  if (state.user) {
+    const best = (state.progress && state.progress.bestPpm) || 0;
+    return best > 0
+      ? `<div class="card" style="margin-bottom:12px"><b>Seu melhor: ${best} PPM</b><p class="small muted" style="margin-top:4px">Você está no ranking com sua conta — procure seu nome na lista abaixo (destacado).</p></div>`
+      : `<div class="card" style="margin-bottom:12px"><b>Você ainda não tem partidas registradas.</b><p class="small muted" style="margin-top:4px">Jogue uma partida para aparecer no ranking com sua conta.</p></div>`;
+  }
+  const guest = JSON.parse(localStorage.getItem("md_guest_results") || "[]");
+  const best = guest.reduce((m, r) => Math.max(m, r.ppm), 0);
+  return best > 0
+    ? `<div class="card" style="margin-bottom:12px"><b>Seu melhor (neste aparelho): ${best} PPM</b><p class="small muted" style="margin-top:4px">Você joga como convidado: seu progresso fica só neste aparelho e não aparece no ranking. Crie uma conta para entrar nele e guardar seu recorde.</p></div>`
+    : `<div class="card" style="margin-bottom:12px"><b>Você ainda não jogou neste aparelho.</b><p class="small muted" style="margin-top:4px">Jogue uma partida e crie uma conta para aparecer no ranking.</p></div>`;
+}
 async function renderRanking() {
   const body = $("#ranking-body");
   const actions = $("#ranking-actions");
+  if (state.user && !state.progress) { try { state.progress = await api("/api/progress"); } catch { /* segue sem o melhor pessoal */ } }
   try {
     const { ranking } = await api("/api/ranking");
+    const personal = rankingPersonalHtml();
     if (!ranking.length) {
-      body.innerHTML = "<p class='muted'>O ranking ainda está vazio. Seja o primeiro a jogar e aparecer aqui!</p>";
+      body.innerHTML = `<p><b>O ranking ainda está vazio — seja o primeiro a aparecer aqui!</b></p><p class="muted">Só entram no ranking jogadores de verdade, com conta criada. Nenhum nome aqui é inventado: cada posição é de alguém que jogou.</p>${personal}`;
       if (actions) {
         actions.innerHTML = "";
         const play = document.createElement("button");
@@ -3133,8 +3595,13 @@ async function renderRanking() {
       return;
     }
     if (actions) actions.innerHTML = "";
-    body.innerHTML = `<table class="rank"><thead><tr><th>#</th><th>Jogador</th><th>Melhor PPM</th><th>Nível da conta</th><th>Partidas</th><th>XP da conta</th></tr></thead><tbody>` +
-      ranking.map((r) => `<tr class="${state.user && r.username === state.user.username ? "me" : ""}"><td>${r.position}</td><td><span class="${r.online ? "online-dot" : "offline-dot"}"></span>${r.username}${r.online ? " (on-line)" : ""}</td><td>${r.bestPpm}</td><td>${r.level}</td><td>${r.matches}</td><td>${r.xp}</td></tr>`).join("") + "</tbody></table>";
+    const medals = ["🥇", "🥈", "🥉"];
+    body.innerHTML = personal + `<div class="rank-list">` +
+      ranking.map((r) => `<div class="rank-row${state.user && r.username === state.user.username ? " me" : ""}">
+        <span class="rank-pos">${r.position <= 3 ? medals[r.position - 1] : r.position}</span>
+        <span class="rank-who"><span class="rank-name"><span class="${r.online ? "online-dot" : "offline-dot"}"></span>${escapeHtml(r.displayName || r.username)}${r.online ? " (on-line)" : ""}</span><span class="rank-meta">Nível ${r.level} · ${r.matches} ${r.matches === 1 ? "partida" : "partidas"} · ${r.xp} XP</span></span>
+        <span class="rank-ppm"><b>${r.bestPpm}</b><span>PPM</span></span>
+      </div>`).join("") + "</div>";
   } catch { body.innerHTML = "<p class='muted'>Não foi possível carregar o ranking agora.</p>"; }
 }
 
@@ -3161,6 +3628,11 @@ function renderSettings() {
   const font = $("#set-font");
   font.value = state.settings.fontSize;
   font.onchange = () => { state.settings.fontSize = font.value; persistSettings(); };
+  const diff = $("#set-difficulty");
+  if (diff) {
+    diff.value = state.settings.difficulty || "medio";
+    diff.onchange = () => { setDifficulty(diff.value); renderSettings(); };
+  }
   renderAccountArea();
   renderShop();
 }

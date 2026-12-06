@@ -117,12 +117,14 @@ nav#main-nav button.active { color: var(--text); border-color: var(--accent); ba
 #tabbar button {
   flex: 1 1 0; min-width: 0; background: none; border: none;
   color: var(--muted); display: flex; flex-direction: column;
-  align-items: center; gap: 2px; padding: 6px 2px 4px;
-  font-size: .72rem; font-weight: 700; line-height: 1.2; min-height: 52px;
+  align-items: center; justify-content: center; gap: 3px; padding: 6px 2px 5px;
+  font-size: .72rem; font-weight: 700; line-height: 1.2; min-height: 54px;
   border-radius: 12px; transition: color .15s ease, background-color .15s ease;
 }
-#tabbar button .tab-ico { font-size: 1.25rem; line-height: 1; }
-#tabbar button .tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* Ícone com caixa de altura fixa e rótulo sem encolher: o glifo do emoji
+   (mais alto que sua linha) cobria parte do rótulo da aba ativa. */
+#tabbar button .tab-ico { font-size: 1.25rem; line-height: 1.25; height: 1.5rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+#tabbar button .tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; line-height: 1.3; flex-shrink: 0; }
 #tabbar button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 
 main {
@@ -268,6 +270,9 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 
 /* ---------- menu dinâmico da Início: herói + grupos com trilhos ---------- */
 .mode-menu { display: flex; flex-direction: column; gap: 20px; }
+/* Cartão da dificuldade das frases no topo do menu de modos. */
+.difficulty-card { margin-bottom: 0; }
+.difficulty-card .row { flex-wrap: wrap; }
 /* Cartão-herói do modo recomendado: grande, com gradiente azul bebê. */
 .mode-hero {
   margin-bottom: 0; padding: 22px; cursor: pointer;
@@ -452,15 +457,22 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .bar-row .track { height: 10px; background: var(--surface2); border-radius: 999px; overflow: hidden; }
 .bar-row .track i { display: block; height: 100%; background: var(--bad); }
 
-/* Ranking: a tabela rola dentro do card, nunca quebra a página.
-   Os três primeiros ganham medalha na coluna da posição. */
-#ranking-body, #records { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-table.rank { width: 100%; border-collapse: collapse; min-width: 420px; }
-table.rank th, table.rank td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; line-height: 1.4; }
-table.rank tr.me { background: color-mix(in srgb, var(--accent) 18%, transparent); font-weight: 700; }
-table.rank tbody tr:nth-child(1) td:first-child { color: var(--gold); font-weight: 800; font-size: 1.15rem; }
-table.rank tbody tr:nth-child(2) td:first-child { color: #cbd5e1; font-weight: 800; font-size: 1.1rem; }
-table.rank tbody tr:nth-child(3) td:first-child { color: var(--accent2); font-weight: 800; font-size: 1.05rem; }
+/* Ranking: linhas em cartão, sem tabela — nada corta nem rola na
+   horizontal em telas de 360px. Os três primeiros ganham medalha. */
+#records { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.rank-list { display: flex; flex-direction: column; gap: 8px; }
+.rank-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.rank-row.me { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); font-weight: 700; }
+.rank-pos { flex: 0 0 auto; width: 34px; text-align: center; font-weight: 800; font-size: 1.1rem; }
+.rank-list .rank-row:nth-child(1) .rank-pos { color: var(--gold); font-size: 1.25rem; }
+.rank-list .rank-row:nth-child(2) .rank-pos { color: #cbd5e1; }
+.rank-list .rank-row:nth-child(3) .rank-pos { color: var(--accent2); }
+.rank-who { flex: 1 1 auto; min-width: 0; }
+.rank-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.rank-meta { display: block; font-size: .85rem; color: var(--muted); }
+.rank-ppm { flex: 0 0 auto; text-align: right; }
+.rank-ppm b { font-size: 1.15rem; color: var(--accent); }
+.rank-ppm span { display: block; font-size: .8rem; color: var(--muted); }
 .online-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--good); margin-right: 5px; }
 .offline-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 5px; }
 label.field { display: block; margin: 12px 0 4px; font-weight: 700; }
@@ -708,6 +720,16 @@ body.hardcore-error main { animation: shake .3s; }
 }
 @keyframes fury-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,.5); } 50% { transform: scale(1.05); box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
 
+/* Barra de Fúria: enche a cada acerto; ativa (vida abaixo de 25%) vira
+   vermelho pulsante com o bônus de +50% de dano bem visível. */
+.fury-bar-wrap { margin-top: 10px; text-align: left; }
+.fury-bar-wrap #rpg-fury-text { color: var(--muted); font-weight: 700; }
+.fury-bar { height: 12px; background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; margin-top: 4px; }
+.fury-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f59e0b, #ef4444); transition: width .2s ease; }
+.fury-bar-wrap.fury-active #rpg-fury-text { color: #fca5a5; font-weight: 800; }
+.fury-bar-wrap.fury-active .fury-bar { border-color: #ef4444; }
+.fury-bar-wrap.fury-active .fury-bar i { animation: fury-pulse 1s ease-in-out infinite; }
+
 /* ---------- RPG 2.0: habilidades em batalha ---------- */
 .rpg-skills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
 .skill-btn {
@@ -727,15 +749,19 @@ body.hardcore-error main { animation: shake .3s; }
    esmaece com transição suave e só a área de digitação fica nítida. Na
    batalha, o cartão do inimigo também fica nítido; o resto da arena
    (cartão do herói, habilidades, combo, marcadores, fala do chefe)
-   esmaece junto. A frase e a área de queda nunca esmaecem. */
-header, #tabbar, #hud, #view-play .row, #play-hint, #type-hint, #hardcore-seal,
-.rpg-hero-card, .rpg-skills, .combo-bar-wrap, .rpg-markers, .rpg-boss-line,
+   esmaece junto. A frase e a área de queda nunca esmaecem. O cronômetro
+   do HUD (.hud-time) também nunca esmaece: em modos com tempo, o jogador
+   precisa ver quanto falta mesmo enquanto digita — por isso o HUD esmaece
+   item a item, exceto o cronômetro (opacidade no #hud inteiro esmaeceria
+   o cronômetro junto, pois opacidade é multiplicativa). */
+header, #tabbar, #hud .hud-item, #view-play .row, #play-hint, #type-hint, #hardcore-seal,
+.rpg-hero-card, .rpg-skills, .combo-bar-wrap, .fury-bar-wrap, .rpg-markers, .rpg-boss-line,
 #rpg-skill-status, #rpg-damage-info {
   transition: opacity .4s ease;
 }
 body.focus-typing header,
 body.focus-typing #tabbar,
-body.focus-typing #hud,
+body.focus-typing #hud .hud-item:not(.hud-time),
 body.focus-typing #view-play .row,
 body.focus-typing #view-play .btn,
 body.focus-typing #play-hint,
@@ -744,22 +770,24 @@ body.focus-typing #hardcore-seal,
 body.focus-typing .rpg-hero-card,
 body.focus-typing .rpg-skills,
 body.focus-typing .combo-bar-wrap,
+body.focus-typing .fury-bar-wrap,
 body.focus-typing .rpg-markers,
 body.focus-typing .rpg-boss-line,
 body.focus-typing #rpg-skill-status,
 body.focus-typing #rpg-damage-info { opacity: .22; }
+body.focus-typing #hud .hud-time { opacity: 1; }
 body.focus-typing #phrase,
 body.focus-typing #fall-area { opacity: 1; }
 /* Movimento reduzido: sem esmaecimento — a interface fica inteira. */
 @media (prefers-reduced-motion: reduce) {
-  header, #tabbar, #hud, #view-play .row, #view-play .btn, #play-hint,
+  header, #tabbar, #hud .hud-item, #view-play .row, #view-play .btn, #play-hint,
   #type-hint, #hardcore-seal, .rpg-hero-card, .rpg-skills, .combo-bar-wrap,
-  .rpg-markers, .rpg-boss-line, #rpg-skill-status, #rpg-damage-info {
+  .fury-bar-wrap, .rpg-markers, .rpg-boss-line, #rpg-skill-status, #rpg-damage-info {
     transition: none;
   }
   body.focus-typing header,
   body.focus-typing #tabbar,
-  body.focus-typing #hud,
+  body.focus-typing #hud .hud-item,
   body.focus-typing #view-play .row,
   body.focus-typing #view-play .btn,
   body.focus-typing #play-hint,
@@ -768,6 +796,7 @@ body.focus-typing #fall-area { opacity: 1; }
   body.focus-typing .rpg-hero-card,
   body.focus-typing .rpg-skills,
   body.focus-typing .combo-bar-wrap,
+  body.focus-typing .fury-bar-wrap,
   body.focus-typing .rpg-markers,
   body.focus-typing .rpg-boss-line,
   body.focus-typing #rpg-skill-status,
