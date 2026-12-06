@@ -2068,6 +2068,11 @@ input.addEventListener("blur", () => {
   stopTypingTracking(); // sem teclado aberto não há o que acompanhar
   updateTypingSpacer(); // teclado fechado: o espaço extra some (se ele
   // ainda estiver aberto, o espaço fica — a página ainda precisa dele)
+  // Se o teclado já fechou, volta à posição pré-teclado (ver
+  // restoreTypingScroll). Sem isso, o `blur` que chega antes do
+  // `resize` do teclado fechar deixaria a rolagem presa — e o `resize`
+  // final é tratado em onTypingViewportChange, sem depender do foco.
+  if (typingKeyboardHeight() <= 0) restoreTypingScroll();
 });
 
 // ---------- rolagem automática ao focar o campo de digitação ----------
@@ -2192,6 +2197,9 @@ let typingTrackUntil = 0;   // até quando o laço continua verificando
 let typingIdleFrames = 0;   // quadros seguidos sem nada a ajustar
 let typingSmoothUntil = 0;  // rolagem suave em andamento: não brigar com ela
 let typingSmoothCheck = 0;  // timeout da verificação pós-rolagem suave
+let typingAnchorY = null;   // scrollY de antes do teclado abrir (null = sem sessão de teclado)
+let typingKbOpen = false;   // o teclado estava aberto no último evento de viewport
+let typingPrevKb = 0;       // altura do teclado no último evento de viewport
 // Espaço extra no fim da página enquanto o teclado está aberto. Sem
 // ele, a rolagem não conseguiria levantar a frase: em modos curtos
 // (ex.: Partida Rápida) o documento tem a altura exata da tela
@@ -2201,14 +2209,67 @@ let typingSmoothCheck = 0;  // timeout da verificação pós-rolagem suave
 // como ele encolhe junto com o teclado, a rolagem volta aos poucos,
 // sem salto. No iOS, quando a janela encolhe junto com o teclado, a
 // diferença é ~0 e o espaço nem aparece — a rolagem já cabe sozinha.
-function updateTypingSpacer() {
+// Altura do teclado (px): quanto o visualViewport encolheu em relação à
+// janela. 0 = teclado fechado (ou sem visualViewport).
+function typingKeyboardHeight() {
   const vv = window.visualViewport;
-  if (!vv) { document.body.style.paddingBottom = ""; return; }
-  const kb = Math.max(0, Math.round(window.innerHeight - vv.height));
+  if (!vv) return 0;
+  return Math.max(0, Math.round(window.innerHeight - vv.height));
+}
+function updateTypingSpacer() {
+  const kb = typingKeyboardHeight();
   document.body.style.paddingBottom = kb > 0 ? (kb + 24) + "px" : "";
 }
 function clearTypingSpacer() {
   document.body.style.paddingBottom = "";
+  // Fim da sessão de teclado: a âncora pré-teclado perde o sentido
+  // (a partida acabou ou a tela mudou) e não pode restaurar depois.
+  typingAnchorY = null;
+  typingKbOpen = false;
+}
+// Posição exata de rolagem medida DESDE a âncora pré-teclado: o scrollY
+// que deixa o alvo logo acima do teclado (ou abaixo do cabeçalho), como
+// typingScrollDelta, mas em coordenadas absolutas do documento. Serve
+// para desfazer qualquer rolagem externa (ex.: o navegador rolando
+// sozinho ao abrir o teclado) sem acumular ajustes: chamadas repetidas
+// com a mesma medição devolvem o mesmo alvo.
+function typingAnchorTargetY() {
+  if (typingAnchorY == null) return null;
+  const target = typingScrollTarget();
+  if (!target || target.style.display === "none") return null;
+  const b = typingVisibleBounds();
+  const r = typingScrollExtent(target);
+  const docTop = r.top + window.scrollY;
+  const docBottom = r.bottom + window.scrollY;
+  let want;
+  if (docBottom - typingAnchorY > b.bottom) want = docBottom - b.bottom;
+  else if (docTop - typingAnchorY < b.top) want = docTop - b.top;
+  else want = typingAnchorY;
+  // Trava do inimigo (igual à de typingScrollDelta): ao rolar para baixo,
+  // nunca empurrar o cartão do inimigo para cima do cabeçalho.
+  if (want > typingAnchorY && (game.mode === "rpg" || game.mode === "ondas")) {
+    const enemy = document.querySelector("#rpg-panel .rpg-enemy-card") || document.querySelector("#rpg-panel");
+    if (enemy && enemy.getClientRects().length) {
+      const cap = enemy.getBoundingClientRect().top + window.scrollY - b.top;
+      if (cap > typingAnchorY) want = Math.min(want, cap);
+    }
+  }
+  return Math.max(0, Math.round(want));
+}
+// Volta a página à posição de antes do teclado abrir e limpa o espaço
+// extra. Só age quando há uma sessão de teclado com âncora registrada;
+// sem âncora, não há nada a restaurar (e nada é rolado).
+function restoreTypingScroll() {
+  if (typingAnchorY == null) return;
+  const y = typingAnchorY;
+  typingAnchorY = null;
+  stopTypingTracking();
+  // Cancela uma rolagem suave em andamento: ela mirava a posição
+  // com o teclado aberto e brigaria com o retorno.
+  typingSmoothUntil = 0;
+  if (typingSmoothCheck) { clearTimeout(typingSmoothCheck); typingSmoothCheck = 0; }
+  try { window.scrollTo({ top: y, behavior: "auto" }); }
+  catch { window.scrollTo(0, y); }
 }
 // Um passo do ajuste: mede o deslocamento exato com o retângulo ATUAL e
 // rola só ele. Retorna true quando ainda havia algo a ajustar (ou uma
@@ -2224,7 +2285,24 @@ function typingAdjustStep(smooth) {
   // pós-suave corrige o restante) em vez de emitir outro ajuste.
   if (performance.now() < typingSmoothUntil) return true;
   const delta = typingScrollDelta(target);
-  if (Math.abs(delta) < 1) return false;
+  if (Math.abs(delta) < 1) {
+    // Frase visível, mas a página pode ter sido empurrada para longe da
+    // posição pré-teclado enquanto o teclado abria (o navegador rola
+    // sozinho para revelar o campo focado; uma rolagem do jogador também
+    // conta). Só corrige durante a janela de rastreamento do teclado —
+    // fora dela, a posição é do jogador e não se mexe. O alvo é absoluto
+    // (medido desde a âncora), então eventos repetidos não acumulam.
+    if (typingAnchorY != null && typingKeyboardHeight() > 0
+      && performance.now() < typingTrackUntil) {
+      const want = typingAnchorTargetY();
+      if (want != null && Math.abs(window.scrollY - want) >= 1) {
+        try { window.scrollTo({ top: want, behavior: "auto" }); }
+        catch { window.scrollTo(0, want); }
+        return true;
+      }
+    }
+    return false;
+  }
   if (smooth && Math.abs(delta) > 60) {
     window.scrollBy({ top: delta, behavior: "smooth" });
     typingSmoothUntil = performance.now() + 450;
@@ -2277,6 +2355,10 @@ function stopTypingTracking() {
 // rastreamento para acompanhar o teclado enquanto ele abre/fecha.
 function scrollTypingIntoView() {
   updateTypingSpacer();
+  // Teclado já aberto (ex.: novo foco com ele aberto): a âncora é a
+  // posição atual — a de antes do teclado abrir já passou e não há
+  // como recuperá-la; sem âncora, o retorno ao fechar não rolaria nada.
+  if (typingAnchorY == null && typingKeyboardHeight() > 0) typingAnchorY = window.scrollY;
   scheduleTypingAdjust(true);
   startTypingTracking();
 }
@@ -2284,10 +2366,38 @@ function scrollTypingIntoView() {
 // tela de jogo: rastreia a frase quadro a quadro. Sem foco não há teclado
 // a acompanhar — e sem visualViewport a janela encolhe junto com ele.
 function onTypingViewportChange() {
-  if (!typingScrollActive()) return;
+  // O espaço e as transições do teclado NÃO dependem do foco: no Android,
+  // o botão voltar pode tirar o foco antes de o teclado terminar de
+  // fechar — se o `resize` final fosse ignorado por falta de foco, o
+  // espaço ficaria preso e a rolagem não voltaria. Só o ajuste fino da
+  // frase precisa de foco (ver typingScrollActive).
+  const kb = typingKeyboardHeight();
+  const wasOpen = typingKbOpen;
+  typingKbOpen = kb > 0;
+  const kbChanged = kb !== typingPrevKb;
+  typingPrevKb = kb;
   // O espaço vem antes do ajuste: é ele que dá à página a folga para
   // rolar (ver updateTypingSpacer).
   updateTypingSpacer();
+  if (!wasOpen && kb > 0) {
+    // Teclado abrindo: guarda onde a página estava — é para lá que ela
+    // volta quando ele fechar. Só com uma sessão de digitação ativa;
+    // sem foco não há teclado a acompanhar nem retorno a fazer.
+    if (typingAnchorY == null && typingScrollActive()) typingAnchorY = window.scrollY;
+  } else if (wasOpen && kb <= 0) {
+    // Teclado fechou (inclusive pelo botão voltar, com ou sem `blur`):
+    // o espaço some e a página volta à posição pré-teclado. Sem depender
+    // do `blur`, que pode nem disparar.
+    if (typingAnchorY != null && $("#view-play")?.classList.contains("active")) restoreTypingScroll();
+    else { typingAnchorY = null; stopTypingTracking(); }
+  }
+  if (!typingScrollActive()) return;
+  // Um movimento real do teclado renova a janela de rastreamento ANTES
+  // do ajuste, para o ajuste síncrono já poder desfazer uma rolagem
+  // externa (ex.: a do navegador ao abrir o teclado) que chegou junto
+  // com o movimento. `resize` repetido com a mesma altura não renova:
+  // fora da animação do teclado, a posição é do jogador.
+  if (kbChanged) startTypingTracking();
   // Ajuste imediato e síncrono: cada evento do teclado já deixa a frase
   // no lugar, sem depender do ritmo dos quadros — que pode ser espaçado
   // em aparelhos lentos, com o compositor parado ou com o teclado
@@ -2367,10 +2477,10 @@ input.addEventListener("input", (e) => {
   // do IME só termina quando há silêncio.
   if (game.inputLocked) { noteStaleInput(); return; }
   if (e.isComposing || game.composing) return; // composição em andamento: espera terminar
-  handleCaptureInput();
+  handleCaptureInput(e);
 });
 
-function handleCaptureInput() {
+function handleCaptureInput(e) {
   // Trava de transição de onda: drena o campo (nunca restaura prevValue —
   // restaurar é o que deixava letras da onda anterior sobreviverem no campo)
   // e adia a liberação enquanto houver entrada (ver noteStaleInput).
@@ -2383,9 +2493,23 @@ function handleCaptureInput() {
   noteKeystroke(); // marca o instante: alimenta o PPM de tempo ativo
   const val = input.value;
   if (val.length > game.prevValue.length + 1) {
-    // Entrada em bloco: sugestão do teclado, autocompletar ou colagem.
-    input.value = game.prevValue;
-    showWarn("⚠️ Entrada recusada: digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado não contam.");
+    // Salto de 2+ caracteres. Só é "entrada em bloco" — e só mostra o
+    // aviso — quando o navegador diz que foi uma inserção em bloco de
+    // verdade: colagem, arrastar/soltar ou toque numa sugestão do teclado
+    // (insertReplacementText). Todo o resto é digitação legítima entregue
+    // em rajada: o Gboard compõe a palavra inteira e só a entrega no
+    // compositionend, o navegador coalesceia teclas rápidas num só evento
+    // `input` e o IME pode re-entregar texto guardado ao refocar o campo.
+    // Esses caracteres foram digitados um por um — aceita cada um na
+    // ordem, sem aviso (ver acceptBatch). Um salto sem inputType de bloco
+    // nunca mostra o aviso: no máximo é descartado em silêncio.
+    const type = (e && e.inputType) || "";
+    if (type === "insertFromPaste" || type === "insertFromDrop" || type === "insertReplacementText" || type === "insertFromYank") {
+      input.value = game.prevValue;
+      showWarn("⚠️ Entrada recusada: digite uma letra por vez. Sugestões do teclado, autocompletar e texto colado não contam.");
+      return;
+    }
+    acceptBatch(val);
     return;
   }
   if (val.length < game.prevValue.length) {
@@ -2411,6 +2535,39 @@ function handleCaptureInput() {
   if (!game.startTime) startTimer();
   if (game.mode === "caindo") { onFallingInput(); return; }
   processChar(ch);
+}
+
+// Aceita, um por um, os caracteres de uma entrega em rajada do IME — sem
+// aviso: cada caractere passa pelo mesmo caminho de uma tecla digitada
+// (acerto/erro, dano no RPG, PPM). Para quando a frase muda ou termina no
+// meio da rajada; o que sobrou é descartado e o campo volta a espelhar só
+// o que foi aceito. Se o IME reescreveu texto já aceito (o valor novo não
+// começa com prevValue), não dá para atribuir a teclas — descarta tudo em
+// silêncio, sem aviso: no máximo perde-se a rajada, nunca aparece um
+// aviso falso.
+function acceptBatch(val) {
+  const prev = game.prevValue;
+  if (!val.startsWith(prev)) { input.value = prev; return; }
+  const inserted = val.slice(prev.length);
+  const gen = game.phraseGen;
+  let consumed = 0;
+  for (const ch of inserted) {
+    if (game.phraseGen !== gen) break; // a frase mudou no meio da rajada (setPhrase já limpou o campo)
+    if (!game.running || game.paused || (game.rpg && game.rpg.waitingReward)) break;
+    if (game.mode !== "caindo" && game.idx >= game.phrase.length) break; // frase completa à espera da próxima
+    if (!game.startTime) startTimer();
+    if (game.mode === "caindo") { onFallingInput(); }
+    else processChar(ch);
+    consumed++;
+  }
+  // Só sincroniza o campo se ninguém mexeu nele durante a rajada: a
+  // destruição de uma palavra no modo Caindo zera o campo (e prevValue
+  // junto) e o fim de frase limpa tudo via setPhrase — nesses casos o
+  // estado do jogo já está certo e não há nada a restaurar.
+  if (game.phraseGen === gen && input.value === val) {
+    input.value = prev + [...inserted].slice(0, consumed).join("");
+    game.prevValue = input.value;
+  }
 }
 
 // Apaga o último caractere digitado e desfaz tudo o que ele causou:

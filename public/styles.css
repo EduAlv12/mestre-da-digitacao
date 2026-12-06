@@ -467,10 +467,15 @@ p.lead { color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
 .phrase .ch.pop-err { display: inline-block; animation: letter-shake .2s ease; }
 /* Captura de teclado invisível: o texto digitado aparece na frase, nunca
    aqui. NUNCA display:none nem visibility:hidden — o teclado do celular só
-   abre para um campo focável. Fica fora do caminho (canto inferior, sem
-   interceptar toques) e com fonte 16px para o iOS não dar zoom ao focar. */
+   abre para um campo focável. Fica fora do caminho (canto superior, sem
+   interceptar toques) e com fonte 16px para o iOS não dar zoom ao focar.
+   O canto é o SUPERIOR de propósito: no inferior, o navegador rolava a
+   página sozinho para revelar o campo acima do teclado ao abrir — e, como
+   o campo é fixo, a rolagem não o movia e a página ia (quase) até o fim.
+   No topo ele já está sempre acima do teclado, então o navegador não
+   rola nada e só o nosso ajuste (ver app.js) posiciona a frase. */
 .type-input-hidden {
-  position: fixed; left: 8px; bottom: 8px; z-index: 1;
+  position: fixed; left: 8px; top: 8px; z-index: 1;
   width: 24px; height: 24px; min-height: 0; padding: 0; margin: 0;
   opacity: 0; pointer-events: none; border: 0; outline: none;
   font-size: 16px; background: transparent; color: transparent; caret-color: transparent;
