@@ -1768,6 +1768,11 @@ function setPhrase(text) {
 function clearCapture() {
   input.value = "";
   game.prevValue = "";
+  // O campo foi zerado: nenhuma composição pode sobreviver a isto. Sem
+  // esta limpeza, uma composição abortada (ver compositioncancel)
+  // deixava game.composing preso em true e a digitação morria: todo
+  // `input` seguinte era ignorado e nenhuma letra registrava na frase.
+  game.composing = false;
 }
 
 // ---------- trava de entrada com janela de drenagem ----------
@@ -2065,6 +2070,12 @@ input.addEventListener("focus", () => {
 input.addEventListener("blur", () => {
   phraseEl.classList.remove("typing-focus");
   $("#fall-area").classList.remove("typing-focus");
+  // Teclado dispensado no meio de uma composição (ex.: botão voltar no
+  // meio de um acento): o compositionend pode não chegar — descarta a
+  // composição abortada para a digitação não morrer (ver
+  // compositioncancel). Quando a composição terminou normalmente, a
+  // trava já está em false e isto não faz nada.
+  if (game.composing) { game.composing = false; input.value = game.prevValue; }
   stopTypingTracking(); // sem teclado aberto não há o que acompanhar
   updateTypingSpacer(); // teclado fechado: o espaço extra some (se ele
   // ainda estiver aberto, o espaço fica — a página ainda precisa dele)
@@ -2459,7 +2470,9 @@ input.addEventListener("paste", (e) => {
 // `isComposing` e NÃO valem como letra — a tecla morta sozinha não é um
 // caractere nem um erro. O caractere composto só é processado quando a
 // composição termina, como UMA tecla (no compositionend, quando o valor do
-// campo já é o caractere final).
+// campo já é o caractere final). Se a composição for abortada sem
+// compositionend, o compositioncancel (e a recuperação no `input` e no
+// `blur`) limpam a trava — sem isto a digitação morria (ver abaixo).
 input.addEventListener("compositionstart", () => { if (game.inputLocked) { noteStaleInput(); return; } game.composing = true; game.composeGen = game.phraseGen; });
 input.addEventListener("compositionupdate", () => { if (game.inputLocked) { noteStaleInput(); return; } game.composing = true; });
 input.addEventListener("compositionend", () => {
@@ -2470,12 +2483,37 @@ input.addEventListener("compositionend", () => {
   if (game.composeGen !== game.phraseGen) { clearCapture(); if (game.inputLocked) noteStaleInput(); return; }
   handleCaptureInput(); // a trava dentro de handleCaptureInput drena o campo
 });
+// Composição CANCELADA sem compositionend: o IME abortou (ex.: teclado
+// dispensado no meio de um acento, troca de teclado, rotação da tela) e o
+// compositionend nunca chegou. Sem este ouvinte, game.composing ficava
+// preso em true e TODA a digitação seguinte era ignorada pelo `input`
+// (que retorna cedo enquanto composing): o campo acumulava texto, mas
+// nenhuma letra registrava na frase — o defeito relatado em 06/12/2026.
+// Descarta o texto composto e não confirmado: prevValue é o espelho do
+// que já foi aceito — nada da composição abortada pode vazar.
+input.addEventListener("compositioncancel", () => {
+  if (game.inputLocked) { noteStaleInput(); return; }
+  game.composing = false;
+  input.value = game.prevValue;
+});
 input.addEventListener("input", (e) => {
   // Trava de transição de onda: drena o campo — nunca restaura prevValue,
   // para nada digitado durante a transição sobreviver até a próxima onda.
   // Cada entrada drenada adia a liberação (ver noteStaleInput): a rajada
   // do IME só termina quando há silêncio.
   if (game.inputLocked) { noteStaleInput(); return; }
+  if (game.composing && !e.isComposing) {
+    // A composição anterior terminou sem compositionend nem
+    // compositioncancel (o IME abortou e nenhum dos dois eventos chegou):
+    // o evento atual NÃO está compondo, então a composição morreu. Sem
+    // esta recuperação, game.composing ficava preso em true e a digitação
+    // morria (ver compositioncancel). Descarta só o texto composto e não
+    // confirmado e preserva a tecla atual (e.data), para a digitação
+    // continuar exatamente de onde parou, sem perder uma letra.
+    game.composing = false;
+    const data = (e.inputType === "insertText" || e.inputType === "insertCompositionText") ? (e.data || "") : "";
+    input.value = game.prevValue + data;
+  }
   if (e.isComposing || game.composing) return; // composição em andamento: espera terminar
   handleCaptureInput(e);
 });
